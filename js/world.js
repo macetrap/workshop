@@ -55,12 +55,12 @@ function buildScene() {
         preserveDrawingBuffer: true,
       });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-      stage.replaceChildren(surface);
+      stage.prepend(surface);
       camera = new T.PerspectiveCamera(54, 1, 0.05, 150000);
       ray = new T.Raycaster();
     } catch {
       flat = true;
-      stage.replaceChildren(document.createElement('canvas'));
+      stage.prepend(document.createElement('canvas'));
     }
   }
   sceneReady = true;
@@ -112,6 +112,15 @@ function buildScene() {
   for (const row of map.rows.slice(0, 2500)) {
     if (!Array.isArray(row.p)) continue;
     const [x, y, z] = (row.s || [2, 2, 2]).map((n) => Math.max(0.025, Number(n) || 0.1));
+    if (tab === 'build' && row.t === 'part' && x >= 64 && z >= 64 && !row.r?.some(Boolean)) {
+      const gridSize = Math.floor(Math.min(x, z) / 4) * 4;
+      const tile = new T.GridHelper(gridSize, Math.min(180, gridSize / 4), 0xc1a742, 0x8191aa);
+      tile.position.set(row.p[0], row.p[1] + y / 2 + 0.012, row.p[2]);
+      tile.material.transparent = true;
+      tile.material.opacity = 0.29;
+      tile.userData.floor = row.id;
+      scene.add(tile);
+    }
     const lit = row.m === 'Neon' || ['spawn', 'grapple', 'vfx', 'bounce', 'boost'].includes(row.t);
     const col = parseInt(color(row.c, colors[row.t] || 'aebdd4'), 16);
     const ghost = ['trigger', 'checkpoint', 'finish'].includes(row.t);
@@ -143,8 +152,7 @@ function buildScene() {
     scene.add(mesh);
     meshes.push(mesh);
     if (row.id === activeObject && tab === 'build') {
-      target3 = new T.BoxHelper(mesh, 0xffd500);
-      scene.add(target3);
+      target3 = mesh;
     }
   }
   paintStage();
@@ -166,14 +174,26 @@ function paintStage() {
     ctx.scale(s, s);
     ctx.rotate(orbit.az);
     ctx.translate(-orbit.at[0], -orbit.at[2]);
-    for (const r of (sim?.scene ? sim.m : map).rows.slice(0, 2500))
+    const rows = (sim?.scene ? sim.m : map).rows.slice(0, 2500);
+    const height = (r) => (r.p?.[1] || 0) + (r.s?.[1] || 0) / 2;
+    if (tab === 'build' && build.ghost && !build.placing) {
+      const index = rows.findIndex((r) => r.id === build.ghost.id);
+      if (index >= 0) rows[index] = build.ghost;
+    }
+    for (const r of rows.sort((a, b) => height(a) - height(b)))
       if (r.p && r.s && r.visible !== false) {
+        ctx.save();
+        ctx.translate(r.p[0], r.p[2]);
+        ctx.rotate(-(r.r?.[1] || 0) * rad);
+        ctx.translate(-r.p[0], -r.p[2]);
         ctx.fillStyle = '#' + color(r.c, '8797ae');
         ctx.fillRect(r.p[0] - r.s[0] / 2, r.p[2] - r.s[2] / 2, r.s[0], r.s[2]);
         ctx.strokeStyle = r.id === activeObject ? '#ffd500' : '#ffffff42';
         ctx.lineWidth = 1 / s;
         ctx.strokeRect(r.p[0] - r.s[0] / 2, r.p[2] - r.s[2] / 2, r.s[0], r.s[2]);
+        ctx.restore();
       }
+    paintGizmo();
     return;
   }
   if (!renderer) return;
@@ -193,50 +213,9 @@ function paintStage() {
   );
   camera.lookAt(...at);
   renderer.render(scene, camera);
+  paintGizmo();
 }
 let orbitDrag = null;
-stage.oncontextmenu = (e) => e.preventDefault();
-stage.onpointerdown = (e) => {
-  if (!orbit) return;
-  stage.setPointerCapture(e.pointerId);
-  orbitDrag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey, start: clone(orbit) };
-};
-stage.onpointermove = (e) => {
-  if (!orbitDrag) return;
-  const dx = e.clientX - orbitDrag.x,
-    dy = e.clientY - orbitDrag.y,
-    s = orbitDrag.start;
-  if (orbitDrag.pan) {
-    orbit.at[0] = s.at[0] - ((dx * Math.cos(s.az) + dy * Math.sin(s.az)) * s.r) / stage.clientHeight;
-    orbit.at[2] = s.at[2] + ((dx * Math.sin(s.az) - dy * Math.cos(s.az)) * s.r) / stage.clientHeight;
-  } else {
-    orbit.az = s.az - dx * 0.008;
-    orbit.pitch = clamp(s.pitch + dy * 0.006, 0.04, 1.57);
-  }
-  paintStage();
-};
-stage.onpointerup = (e) => {
-  const d = orbitDrag;
-  orbitDrag = null;
-  if (!d || tab !== 'build' || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || flat) return;
-  const rect = stage.getBoundingClientRect();
-  ray.setFromCamera(
-    { x: (e.clientX / rect.width) * 2 - 1, y: 1 - (2 * (e.clientY - rect.top)) / rect.height },
-    camera,
-  );
-  let selectedMesh = ray.intersectObjects(meshes, true)[0]?.object;
-  while (selectedMesh && selectedMesh.userData.id == null) selectedMesh = selectedMesh.parent;
-  activeObject = selectedMesh?.userData.id ?? null;
-  refreshScene();
-  buildPanel();
-};
-stage.onpointercancel = () => (orbitDrag = null);
-stage.onwheel = (e) => {
-  if (!orbit) return;
-  e.preventDefault();
-  orbit.r = clamp(orbit.r * Math.exp(Math.sign(e.deltaY) * 0.11), 2, 20000);
-  paintStage();
-};
 function rails(title, second) {
   other.className = '';
   other.innerHTML =
@@ -313,20 +292,25 @@ function buildPanel() {
   left.innerHTML = '<button id="addobject" class="black">+ OBJECT</button>' + searchHTML('Find blocks');
   listSearch(
     left,
-    map.rows.map((x) => ['', objName(x) + ' · ' + x.id, x.t, x.id]),
+    map.rows.map((x) => ['', x.n || x.name ? objName(x) + ' · ' + x.id : objName(x), x.t, x.id]),
     ([, , , id]) => {
+      cancelBuild();
       activeObject = id;
+      if (innerWidth <= 840) build.list = false;
       refreshScene();
       buildPanel();
     },
   );
   document.activeElement?.blur();
+  $('#addobject').title = 'Add at the center of the view. Use + Object below to place with the cursor.';
+  $('#addobject').textContent = '+ QUICK ADD';
   $('#addobject').onclick = () =>
     menu(
       ...anchor($('#addobject')),
       Object.keys(OBJECTS).map((t) => [
         upper(t),
         () => {
+          if (build.placing) cancelBuild();
           const b = clone(OBJECTS[t]);
           b.id = nextId([...map.rows, ...(map.groups || [])], 1);
           b.p = [Math.round(orbit.at[0]), 401 + (b.s?.[1] || 1) / 2, Math.round(orbit.at[2])];
@@ -345,7 +329,8 @@ function buildPanel() {
       esc(upper(r.t)) +
       ' · #' +
       r.id +
-      '</div><button class="black" id="editlogic">OPEN BLOCK LOGIC</button><div id="props"></div><button id="rawobject">EDIT JSON</button><div class="row"><button id="dupobject" class="grow">DUPLICATE</button><button class="danger grow" id="delobject">DELETE</button></div>';
+      '</div><button class="black" id="editlogic">OPEN BLOCK LOGIC</button><button class="paper" id="partAI">EDIT WITH AI</button><div id="props"></div><button id="rawobject">EDIT JSON</button><div class="row"><button id="dupobject" class="grow">DUPLICATE</button><button class="danger grow" id="delobject">DELETE</button></div>';
+    $('#partAI').onclick = assistant.editSelection;
     $('#editlogic').onclick = () => openGraph({ k: 'block', id: r.id });
     const props = $('#props');
     propBox(props, r, 'n', 'Name', '', () => buildPanel());
@@ -362,6 +347,7 @@ function buildPanel() {
         const el = document.createElement('input');
         el.type = 'number';
         el.step = 'any';
+        el.dataset.vector = key + '.' + i;
         el.value = v[i];
         el.title = 'XYZ'[i];
         el.className = 'grow';
@@ -389,20 +375,14 @@ function buildPanel() {
       const c = clone(r);
       c.id = nextId([...map.rows, ...(map.groups || [])], 1);
       c.p[0] += 5;
+      if (Array.isArray(c.e)) c.e[0] += 5;
       modify(() => map.rows.push(c), false);
       activeObject = c.id;
       refreshScene();
       buildPanel();
     };
     $('#delobject').onclick = () => {
-      if (
-        map.logic.some(
-          (g) =>
-            (g.owner?.k === 'block' && g.owner.id === r.id) ||
-            g.nodes.some((n) => Object.values(n.c).some((v) => v?.k === 'block' && v.id === r.id)),
-        )
-      )
-        return toast('Remove logic references first.');
+      if (!WorkshopEdits.canRemove(map, r.id)) return toast('Remove logic references first.');
       modify(() => map.rows.splice(map.rows.indexOf(r), 1), false);
       activeObject = null;
       refreshScene();
@@ -421,15 +401,7 @@ function buildPanel() {
       ])
         propBox($('#world'), map.world, k, l, 0, () => {}, ['amb', 'fc'].includes(k) ? 'color' : '');
   }
-  $('.launcher').innerHTML =
-    '<button id="centerStage">FRAME</button><span class="micro">' +
-    (flat ? 'TOP VIEW' : 'DRAG TO ORBIT') +
-    ' · RIGHT DRAG TO PAN</span><button class="yellow" id="goLogic">LOGIC</button>';
-  $('#centerStage').onclick = () => {
-    resetStage();
-    buildScene();
-  };
-  $('#goLogic').onclick = () => changeTab('logic');
+  buildTools(r);
 }
 function paintHud() {
   hud.replaceChildren();

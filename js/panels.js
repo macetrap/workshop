@@ -13,6 +13,7 @@ function closePanel() {
   panel.replaceChildren();
 }
 function closeModal() {
+  if ($('#aiBody')) assistant.close();
   shade.hidden = true;
   dialog.replaceChildren();
 }
@@ -342,7 +343,7 @@ function docs(initial = 'guide', pos, link) {
         ) +
         card(
           'IMPORT · EXPORT',
-          'Drop a complete RLW1 file here or paste its code. Export keeps the entire map. Use project JSON to retain preview expressions. The saved indicator refers to local browser storage.',
+          'Drop a complete RLW1 file here or paste its code. Export keeps the entire map. Use project JSON to retain preview expressions. In Build, drag a part or use 2 for Move, 3 for Resize and 4 for Rotate. Hold Alt for free motion. Right-click nodes or select a part to edit with AI. Check the prompt before sharing it. The saved indicator refers to local browser storage.',
         ) +
         card(
           'COMPATIBILITY',
@@ -1104,7 +1105,7 @@ function replaceMap(m, code = '') {
 function importBox() {
   modal(
     'IMPORT PROJECT',
-    '<div class="stack"><button class="dropzone" id="browse">CHOOSE FILE OR DROP HERE</button><p>Redliner .txt, .rlw1 or Studio project .json. Files stay in this browser.</p><label class="micro" for="code">OR PASTE A WORKSHOP CODE</label><textarea id="code" rows="6" spellcheck="false" placeholder="RLW1:…"></textarea><div class="error"></div><button id="load" class="black">IMPORT</button></div>',
+    '<div class="stack"><button class="dropzone" id="browse">CHOOSE FILE OR DROP HERE</button><p>Redliner .txt, .rlw1 or Studio project .json. Imports are local. AI context is optional.</p><label class="micro" for="code">OR PASTE A WORKSHOP CODE</label><textarea id="code" rows="6" spellcheck="false" placeholder="RLW1:…"></textarea><div class="error"></div><button id="load" class="black">IMPORT</button></div>',
   );
   $('#browse').onclick = () => $('#file').click();
   $('#load').onclick = () => loadText($('#code').value);

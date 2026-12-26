@@ -128,7 +128,7 @@ function toast(msg, ms = 3100) {
 }
 function remember() {
   dirty = true;
-  const snapshot = JSON.stringify({ map, gi });
+  const snapshot = JSON.stringify({ map, gi, activeObject });
   if (undo.at(-1) !== snapshot) undo.push(snapshot);
   if (undo.length > 60) undo.shift();
   while (undo.length > 2 && undo.reduce((v, s) => v + s.length, 0) > 24000000) undo.shift();
@@ -141,6 +141,10 @@ function changed() {
   saveTimer = setTimeout(saveNow, 300);
   $('#undo').disabled = !undo.length;
   $('#redo').disabled = !redo.length;
+  if ($('.buildHistory')) {
+    $('.buildHistory').firstChild.disabled = !undo.length;
+    $('.buildHistory').lastChild.disabled = !redo.length;
+  }
 }
 function saveNow() {
   clearTimeout(saveTimer);
@@ -162,12 +166,13 @@ function saveNow() {
   }
 }
 function travel(back) {
+  if (tab === 'build') cancelBuild();
   const from = back ? undo : redo,
     to = back ? redo : undo;
   if (!from.length) return;
   if (sim) stopRun();
   closeAll();
-  to.push(JSON.stringify({ map, gi }));
+  to.push(JSON.stringify({ map, gi, activeObject }));
   const snap = JSON.parse(from.pop()),
     different = gi !== snap.gi;
   map = snap.map;
@@ -175,7 +180,10 @@ function travel(back) {
   selected.clear();
   activeObject = elementId = null;
   screenIndex = 0;
-  resetStage();
+  if (tab === 'build') {
+    activeObject = map.rows.some((r) => r.id === snap.activeObject) ? snap.activeObject : null;
+    sceneReady = false;
+  } else resetStage();
   renderAll(different);
   changed();
 }
@@ -186,6 +194,7 @@ function modify(fn, redraw = true) {
   if (redraw) renderGraph();
 }
 function switchGraph(index, fit = true) {
+  if (tab === 'build') cancelBuild();
   if (sim) stopRun();
   closeAll();
   gi = index;
@@ -204,7 +213,10 @@ function openGraph(o) {
   switchGraph(i);
 }
 function install(m, code = '', label = '') {
+  assistant.reset();
+  build.focusGraph = null;
   if (sim) stopRun();
+  if (tab === 'build') cancelBuild();
   closeAll();
   map = m;
   gi = map.logic.findIndex((g) => g.nodes.length > 0);

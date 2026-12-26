@@ -1,5 +1,6 @@
 'use strict';
 const paths = {
+  spark: 'M10 3 12.6 10 20 13 12.6 15.7 10 23 7.3 15.7 1 13 7.3 10Z M19 1v6m-3-3h6',
   up: 'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
   down: 'M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5',
   undo: 'M4 5v7h7M4 12c4-9 16-8 16 2 0 3-2 5-5 6',
@@ -25,6 +26,10 @@ function renderAll(fit = false) {
   $('#project').textContent = upper(map.name || 'UNTITLED');
   document.title = (map.name || 'Untitled') + ' · Redliner Studio';
   if (logic) {
+    if (build.focusGraph === graph()) {
+      fit = true;
+      build.focusGraph = null;
+    }
     renderGraph();
     if (fit) fitGraph();
     else applyView();
@@ -34,6 +39,7 @@ function renderAll(fit = false) {
   buildScene();
 }
 function changeTab(name) {
+  if (tab === 'build') cancelBuild();
   if (sim) stopRun();
   closeAll();
   tab = name;
@@ -62,6 +68,14 @@ function projectMenu() {
     ['Import file or code', importBox],
     ['Export to Redliner', exportBox],
     ['Save project JSON', saveProject],
+    ['Workshop AI', () => assistant.open()],
+    [
+      'Switch logic graph',
+      () => {
+        changeTab('logic');
+        graphMenu();
+      },
+    ],
     [
       'Find / check nodes',
       () => {
@@ -169,6 +183,7 @@ function presets() {
   };
 }
 for (const el of $$('[data-tab]')) el.onclick = () => changeTab(el.dataset.tab);
+$('#ai').onclick = () => assistant.open();
 $('#brand').onclick = $('#project').onclick = projectMenu;
 $('#undo').onclick = () => travel(true);
 $('#redo').onclick = () => travel(false);
@@ -219,12 +234,17 @@ window.addEventListener('keydown', (e) => {
   const ctrl = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase();
   if (k === 'escape') {
+    if (tab === 'build' && (build.drag || build.placing)) {
+      cancelBuild();
+      return;
+    }
     if (!popup.hidden) closePopup();
     else if (!shade.hidden) closeModal();
     else if (!panel.hidden) closePanel();
     else if (pending) endDraft();
     else if (sim) stopRun();
     else if (document.body.classList.contains('focus')) focusCanvas();
+    else if (tab === 'build') selectPart(null);
     else select([]);
     return;
   }
@@ -238,6 +258,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!shade.hidden) return;
+  if (build.drag) {
+    e.preventDefault();
+    return;
+  }
   if (ctrl && k === 'enter') {
     e.preventDefault();
     $('#play').click();
@@ -266,6 +290,7 @@ window.addEventListener('keydown', (e) => {
     travel(k === 'z' && !e.shiftKey);
     return;
   }
+  if (tab === 'build') return buildKey(e, k, ctrl);
   if (tab !== 'logic') return;
   if (k === 'tab') {
     e.preventDefault();
@@ -310,10 +335,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.key === ' ') spaceDown = false;
+  if (e.key === ' ') spaceDown = build.space = false;
   if (sim) sim.press(gameKey(e), false);
 });
 window.addEventListener('blur', () => {
+  if (tab === 'build' && (build.space || build.drag || orbitDrag)) cancelBuild();
   spaceDown = false;
   sim?.keys.clear();
 });
@@ -340,6 +366,10 @@ window.addEventListener('pagehide', () => {
 let oldWidth = canvas.clientWidth,
   oldHeight = canvas.clientHeight;
 window.addEventListener('resize', () => {
+  if (tab === 'build' && innerWidth <= 840 && (build.list || build.inspector)) {
+    build.list = build.inspector = false;
+    buildPanel();
+  }
   if (tab === 'logic' && !sim?.scene) {
     if (view.fit) fitGraph();
     else {

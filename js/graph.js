@@ -742,6 +742,7 @@ canvas.addEventListener('contextmenu', (e) => {
       [spec(n.t).title + '  ·  #' + n.id, null],
       ['Node docs', () => docs(n.t)],
       ['Edit configuration', () => rawConfig(n)],
+      ['Edit selection with AI', assistant.editSelection],
       [
         'Duplicate',
         () => {
