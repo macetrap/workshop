@@ -352,7 +352,7 @@ function docs(initial = 'guide', pos, link) {
     }
     if (t === 'values') {
       article.innerHTML =
-        '<h2>VALUES</h2><h4>THE PURPLE ƒ</h4>Choose an expression instead of a constant. Number fields and text templates can be exported. Studio expressions are preview-only until their Workshop encoding is verified.<h4>SOURCES</h4>' +
+        '<h2>VALUES</h2><h4>THE PURPLE ƒ</h4>Choose an expression instead of a constant. Number fields and text templates can be exported. Use the expression menu to build nested Workshop values. Studio preview options require project JSON.<h4>SOURCES</h4>' +
         card('VARIABLE', 'Read a named value. Use {score} or {player} inside text.') +
         card(
           'BLOCK',
@@ -491,7 +491,8 @@ function variables(add = false) {
         if (typeof v === 'object') visit(v, t);
         else if (typeof v === 'string') {
           if (
-            ((isVar(t, k) && !isExpr(o)) ||
+            ((k === 'n' && (o.k === 'var' || (o.k === 'count' && o.w === 'var'))) ||
+              (isVar(t, k) && !isExpr(o)) ||
               k === 'v' ||
               k === 'var' ||
               (isExpr(o) && ['a', 'b', 'name'].includes(k))) &&
@@ -712,9 +713,227 @@ function optHTML(list, v) {
     )
     .join('');
 }
+function nativeValue(v) {
+  return (
+    v &&
+    typeof v === 'object' &&
+    ['var', 'attr', 'prop', 'board', 'math', 'cmp', 'fn', 'rand', 'count', 'and', 'or', 'not'].includes(v.k)
+  );
+}
+function nativeLabel(v) {
+  if (!nativeValue(v)) return String(v);
+  const a = nativeLabel(v.a),
+    b = nativeLabel(v.b),
+    target = v.t?.id != null ? '#' + v.t.id : v.t?.k;
+  switch (v.k) {
+    case 'var':
+      return v.n;
+    case 'attr':
+      return target + '.' + v.n;
+    case 'prop':
+      return (v.o === 'block' ? target : v.o) + '.' + v.p;
+    case 'board':
+      return 'rank(' + v.s + ')';
+    case 'count':
+      return (
+        'count(' + (v.w === 'var' ? v.n + ' ' + v.op + ' ' + v.v : v.w + (v.t != null ? ' ' + v.t : '')) + ')'
+      );
+    case 'fn':
+      return v.f + '(' + a + ')';
+    case 'rand':
+      return 'random(' + a + ', ' + b + ')';
+    case 'not':
+      return 'NOT(' + a + ')';
+    default:
+      return '(' + a + ' ' + (v.op || upper(v.k)) + ' ' + b + ')';
+  }
+}
 function expression(n, k) {
+  const fallback = spec(n.t).c[k] ?? 0,
+    old = n.c[k] ?? fallback;
+  if (isExpr(old)) return studioExpression(n, k);
+  const root = { value: clone(old) },
+    vars = (map.logic_vars || []).map((x) => x.name);
+  const modes = {
+    constant: 'Constant',
+    var: 'Variable',
+    prop: 'Property',
+    attr: 'Attribute',
+    board: 'Player rank',
+    count: 'Count',
+    math: 'Math',
+    fn: 'Round',
+    rand: 'Random',
+    cmp: 'Compare',
+    and: 'AND',
+    or: 'OR',
+    not: 'NOT',
+  };
+  const ops = ['=', '!=', '>', '<', '>=', '<='];
+  const props = {
+    player: ['health', 'run_time'],
+    other: ['health'],
+    world: ['time'],
+    block: ['x', 'dummy_grounded'],
+    function: ['result'],
+  };
+  function create(mode, a) {
+    const name = vars[0] || 'score';
+    switch (mode) {
+      case 'var':
+        return { k: mode, n: name };
+      case 'prop':
+        return { k: mode, o: 'player', p: 'health' };
+      case 'attr':
+        return { k: mode, t: { k: 'this' }, n: 'penalty' };
+      case 'board':
+        return { k: mode, o: 'player', s: 0, f: 'rank' };
+      case 'count':
+        return { k: mode, w: 'all' };
+      case 'math':
+      case 'cmp':
+        return { k: mode, op: mode === 'math' ? '+' : '>', a, b: 1 };
+      case 'fn':
+        return { k: mode, f: 'round', a };
+      case 'not':
+        return { k: mode, a };
+      default:
+        return { k: mode, a, b: 1 };
+    }
+  }
+  side(
+    'VALUE',
+    '<div class="stack line"><div id="expressionText" class="micro" style="color:#6532ae;overflow-wrap:anywhere"></div><div id="tree"></div><button id="setexpr" class="black">APPLY</button><button id="legacy">STUDIO PREVIEW OPTIONS</button></div>',
+  );
+  const tree = $('#tree'),
+    label = () => ($('#expressionText').textContent = nativeLabel(root.value));
+  function paint() {
+    tree.replaceChildren();
+    function branch(parent, obj, key, title, base) {
+      const v = obj[key],
+        mode = nativeValue(v) ? v.k : 'constant';
+      const box = document.createElement('div');
+      box.className = 'stack line';
+      box.style.cssText = 'border-left:3px solid #9971d8;padding:6px 0 6px 10px;min-width:0';
+      parent.append(box);
+      function control(el, text) {
+        const l = document.createElement('label');
+        l.className = 'micro';
+        l.textContent = text;
+        l.style.minWidth = '0';
+        el.style.cssText = 'display:block;width:100%;margin-top:4px';
+        el.setAttribute('aria-label', text);
+        l.append(el);
+        box.append(l);
+        return el;
+      }
+      function select(text, list, value, change) {
+        const el = control(document.createElement('select'), text);
+        for (const entry of list) {
+          const [id, name] = Array.isArray(entry) ? entry : [entry, entry];
+          el.add(new Option(name, id));
+        }
+        if (!Array.from(el.options).some((o) => o.value === String(value)))
+          el.add(new Option(String(value), value));
+        el.value = value;
+        el.onchange = () => {
+          change(el.value);
+          paint();
+        };
+      }
+      function input(text, o, p) {
+        const el = control(document.createElement('input'), text),
+          num = typeof o[p] === 'number';
+        if (num) {
+          el.type = 'number';
+          el.step = 'any';
+          el.required = true;
+        }
+        el.value = o[p];
+        el.oninput = () => {
+          o[p] = num ? el.valueAsNumber : el.value;
+          label();
+        };
+      }
+      function target() {
+        select(
+          'Target',
+          [['this', 'This block'], ...map.rows.map((r) => [r.id, '#' + r.id + ' ' + objName(r)])],
+          v.t?.id ?? v.t?.k,
+          (id) => (v.t = id === 'this' ? { k: 'this' } : { k: 'block', id: Number(id) }),
+        );
+      }
+      select(title, Object.entries(modes), mode, (m) => {
+        obj[key] = m === 'constant' ? base : create(m, v);
+      });
+      if (mode === 'constant') {
+        if (typeof v === 'boolean') select('Value', ['true', 'false'], v, (s) => (obj[key] = s === 'true'));
+        else input('Value', obj, key);
+        return;
+      }
+      if (mode === 'prop') {
+        select('Source', Object.keys(props), v.o, (o) => {
+          v.o = o;
+          v.p = props[o][0];
+          if (o === 'block') v.t = { k: 'this' };
+          else delete v.t;
+        });
+        select('Property', props[v.o] || [], v.p, (p) => (v.p = p));
+        if (v.o === 'block') target();
+      }
+      if (mode === 'attr') {
+        target();
+        input('Attribute', v, 'n');
+      }
+      if (mode === 'board') input('Board slot', v, 's');
+      if (mode === 'count')
+        select(
+          'Players',
+          ['all', 'alive', 'team', 'role', 'var'],
+          v.w,
+          (w) =>
+            (obj[key] = {
+              k: 'count',
+              w,
+              ...(['team', 'role'].includes(w)
+                ? { t: 1 }
+                : w === 'var'
+                  ? { n: vars[0] || 'score', op: '=', v: 1 }
+                  : {}),
+            }),
+        );
+      if (mode === 'var' || (mode === 'count' && v.w === 'var'))
+        select('Variable', vars, v.n, (x) => (v.n = x));
+      if (mode === 'count' && ['team', 'role'].includes(v.w)) input(upper(v.w), v, 't');
+      if ('op' in v)
+        select('Operator', mode === 'math' ? ['+', '-', '*', '/', '%'] : ops, v.op, (x) => (v.op = x));
+      if (mode === 'count' && v.w === 'var') input('Match value', v, 'v');
+      for (const p of ['a', 'b']) if (p in v) branch(box, v, p, upper(p), 0);
+    }
+    branch(tree, root, 'value', 'Expression', fallback);
+    label();
+  }
+  $('#legacy').onclick = () => studioExpression(n, k);
+  $('#setexpr').onclick = () => {
+    for (const el of tree.querySelectorAll('input')) if (!el.reportValidity()) return;
+    function missing(v) {
+      return (
+        nativeValue(v) &&
+        (((v.k === 'var' || (v.k === 'count' && v.w === 'var')) && !vars.includes(v.n)) ||
+          missing(v.a) ||
+          missing(v.b))
+      );
+    }
+    if (missing(root.value)) return toast('Create the variable in Variables first.');
+    modify(() => (n.c[k] = root.value));
+    closePanel();
+  };
+  paint();
+}
+
+function studioExpression(n, k) {
   const old = n.c[k] ?? spec(n.t).c[k],
-    constant = isExpr(old) ? old.base : old;
+    constant = nativeValue(old) ? spec(n.t).c[k] : isExpr(old) ? old.base : old;
   const type = typeof constant,
     plain = type === 'boolean' ? 'boolean' : type === 'string' ? 'text' : 'number';
   const modes = [

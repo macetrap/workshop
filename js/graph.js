@@ -184,6 +184,7 @@ function field(n, k, fx) {
       '"';
   const btn = (s, cl = '', a = 'choose') =>
     '<button' + attr + ' class="' + cl + '" data-edit="' + a + '">' + esc(short(s)) + '</button>';
+  if (nativeValue(v)) return btn(nativeLabel(v), 'expr', 'fx');
   if (isExpr(v)) return btn(exprText(v), 'expr', 'fx');
   if (k === 'params') return btn(v?.length ? '(' + v.length + ')' : '+', 'on', 'raw');
   if (Array.isArray(v) && v.length === 3)

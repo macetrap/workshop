@@ -251,6 +251,44 @@ class Preview {
     return undefined;
   }
   value(v, ctx) {
+    if (nativeValue(v)) {
+      const ev = (x) => this.value(x, ctx);
+      switch (v.k) {
+        case 'var':
+          return this.vars[v.n] ?? 0;
+        case 'math':
+        case 'cmp':
+          return calculate(ev(v.a), v.op, ev(v.b));
+        case 'and':
+          return +(!!ev(v.a) && !!ev(v.b));
+        case 'or':
+          return +(!!ev(v.a) || !!ev(v.b));
+        case 'not':
+          return +!ev(v.a);
+        case 'rand':
+          return chooseInt(ev(v.a), ev(v.b));
+        case 'fn':
+          if (v.f === 'round') return Math.round(Number(ev(v.a)));
+          break;
+        case 'attr':
+          return this.targets(v.t, ctx)[0]?.attrs?.get(v.n) ?? 0;
+        case 'prop':
+          if (v.o === 'function' && v.p === 'result') return ctx.last ?? 0;
+          if (v.o === 'world' && v.p === 'time') return this.time;
+          if (v.o === 'player' && v.p === 'run_time') return this.time + (this.extraTime || 0);
+          if (v.o === 'player' && Object.hasOwn(this.player, v.p)) return this.player[v.p];
+          if (v.o === 'block' && 'xyz'.split('').includes(v.p))
+            return this.targets(v.t, ctx)[0]?.p?.['xyz'.indexOf(v.p)] ?? 0;
+          break;
+        case 'count':
+          if (v.w === 'all') return 1;
+          if (v.w === 'alive') return +(this.player.health > 0);
+          if (v.w === 'team' || v.w === 'role') return +(this.player[v.w] === v.t);
+          if (v.w === 'var') return +compare(this.vars[v.n], v.op, v.v);
+      }
+      this.warn('No preview data for ' + nativeLabel(v) + ' · using zero');
+      return 0;
+    }
     if (!isExpr(v)) return v;
     const operand = (x) => this.getSource(x, ctx) ?? (Number.isFinite(Number(x)) ? Number(x) : String(x));
     let answer;
