@@ -130,7 +130,8 @@ const WorkshopEdits = (() => {
       table.set(ref, id);
     }
     function part(id) {
-      const r = rows.get(parts.get(id) ?? id);
+      const key = typeof id === 'string' && /^([1-9][0-9]*|0)$/.test(id) ? Number(id) : id;
+      const r = rows.get(parts.get(key) ?? key);
       check(r, 'Part ' + String(id) + ' does not exist. Add it before using it.');
       return r;
     }
@@ -301,7 +302,7 @@ const WorkshopEdits = (() => {
       if (config === undefined) return;
       check(obj(config), 'config must be an object.');
       const def = spec(n.t).c;
-      for (const [k, v] of Object.entries(config)) {
+      for (let [k, v] of Object.entries(config)) {
         check(
           Object.hasOwn(def, k) || Object.hasOwn(n.c, k),
           'Unknown ' + n.t + ' field ' + k + '. Check the catalog.',
@@ -312,6 +313,13 @@ const WorkshopEdits = (() => {
           check(Array.isArray(v), 'Expected an array for ' + k + '.');
           if (x.length === 3 && x.every(Number.isFinite)) vector(v, k);
         } else if (obj(x)) {
+          // Small models sometimes use the same bare ref as the wire syntax.
+          // Expand only in known block slots, still requiring an exact ID or ref.
+          if (x.k === 'this' || x.k === 'block') {
+            if (typeof v === 'string' || Number.isSafeInteger(v)) {
+              v = v === 'this' && !parts.has(v) ? { k: 'this' } : { k: 'block', id: part(v).id };
+            }
+          }
           check(obj(v), 'Expected a target object for ' + k + '.');
           if (x.k === 'this' || x.k === 'block')
             check(['this', 'block', 'group', 'hit', 'each'].includes(v.k), 'Invalid target for ' + k + '.');
