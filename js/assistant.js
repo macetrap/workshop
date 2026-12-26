@@ -28,7 +28,7 @@ const assistant = (() => {
   const title = `<div class="aiTitle"><span>${icon('spark')}</span><div><h3>WORKSHOP AI</h3><small id="aiContext"></small></div></div>`;
   const modeNames = { create: 'Create', paste: 'Paste JSON', connect: 'Connect', review: 'Review' };
   const sheet = () =>
-    `${title}<div class="aiTabs">${['create', 'paste', 'connect'].map((t) => `<button data-ai-tab="${t}">${modeNames[t]}</button>`).join('')}</div><div id="aiBody"></div><div class="error" role="alert" id="aiError"></div>`;
+    `${title}<div class="aiTabs"><button id="openDirect">AI CHAT</button>${['create', 'paste', 'connect'].map((t) => `<button data-ai-tab="${t}">${modeNames[t]}</button>`).join('')}</div><div id="aiBody"></div><div class="error" role="alert" id="aiError"></div>`;
   const rawData = (s) => {
     if (s === 'none') return {};
     const g = graph(),
@@ -158,6 +158,7 @@ const assistant = (() => {
     return body;
   }
   function reset() {
+    workshopChat.reset();
     state.goal = state.answer = '';
     state.pending?.abort();
     disableTools();
@@ -172,6 +173,7 @@ const assistant = (() => {
     if (sim) stopRun();
     modal('', sheet(), 'aiSheet');
     icons();
+    $('#openDirect').onclick = () => workshopChat.open();
     $('#aiContext').textContent = (map.name || 'UNTITLED') + '   /   ' + ownerName(graph().owner);
     for (const el of $$('[data-ai-tab]', dialog)) el.onclick = () => show(el.dataset.aiTab);
     show(page);
@@ -433,7 +435,7 @@ const assistant = (() => {
     };
     $('#aiReview').onclick = () => review(reply.value);
   }
-  function review(input, generatedPrompt, ready) {
+  function review(input, generatedPrompt, ready, decision) {
     let result;
     try {
       result = ready || api.plan(input);
@@ -526,12 +528,14 @@ const assistant = (() => {
     }
     $('#aiBack').onclick = () => show('paste');
     $('#aiCancel').onclick = () => {
+      decision?.(false);
       state.answer = '';
       closeModal();
     };
     apply.onclick = () => {
       try {
         api.apply(result);
+        decision?.(true);
         state.answer = '';
         state.goal = '';
       } catch (e) {
@@ -551,7 +555,7 @@ const assistant = (() => {
      paired
        ? `<p>${esc(paired.provider)} · ${esc(paired.model)}. Only requests made with Generate Edit go to this model.</p><div class="aiBottom"><button id="aiForget">DISCONNECT</button><button class="yellow" id="aiUse">CREATE EDIT</button></div>`
        : `
-    <p>The companion runs on your computer. Keep your API key in its terminal. Never paste an API key into this site or a project.</p>
+    <p>The companion runs on your computer. Use the terminal for companion keys. The separate AI Chat option accepts an OpenAI key in the browser. Never paste a key into a project or pairing field.</p>
     <p><a href="https://macetrap.github.io/workshop/Workshop-AI.zip" class="aiBundle" target="_blank" rel="noopener noreferrer">Download the Windows launcher</a> for Node.js + local Ollama. Extract it, then open <b>Start Workshop AI.cmd</b>.</p>
     <details class="aiDetails"><summary>Manual setup or OpenAI API key</summary><ol><li>Save <a id="aiDownload" href="${location.protocol === 'https:' ? './workshop-ai.mjs' : bridgeUrl}" download="workshop-ai.mjs" target="_blank" rel="noopener noreferrer">workshop-ai.mjs</a>. Use <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 20+</a>.</li>
     <li>Open a terminal in its folder. Run one command and leave it open.<code>node workshop-ai.mjs</code>For OpenAI, enter the key there or set OPENAI_API_KEY. API charges may apply.<code>node workshop-ai.mjs ollama MODEL</code>For Ollama, replace MODEL with an installed model name.</li>
@@ -746,8 +750,18 @@ const assistant = (() => {
       tab === 'build'
         ? 'Edit part #' + activeObject + ' to '
         : 'Edit selected ' + (selected.size === 1 ? 'node #' + [...selected][0] : 'nodes') + ' to ';
+    if (workshopChat.connected()) return workshopChat.selection(state.goal);
     open();
     $('#aiGoal')?.focus();
   }
-  return { open, close, reset, editSelection };
+  function chatReview(input, ready, decision) {
+    state.answer = JSON.stringify(input, null, 2);
+    open('paste');
+    review(input, undefined, ready, decision);
+  }
+  function launch() {
+    if (state.pair && !workshopChat.connected()) open();
+    else workshopChat.show();
+  }
+  return { open, close, reset, editSelection, chatReview, context, instructions, launch };
 })();

@@ -68,7 +68,8 @@ function projectMenu() {
     ['Import file or code', importBox],
     ['Export to Redliner', exportBox],
     ['Save project JSON', saveProject],
-    ['Workshop AI', () => assistant.open()],
+    ['AI chat', () => workshopChat.open()],
+    ['Other AI options', () => assistant.open()],
     [
       'Switch logic graph',
       () => {
@@ -183,7 +184,7 @@ function presets() {
   };
 }
 for (const el of $$('[data-tab]')) el.onclick = () => changeTab(el.dataset.tab);
-$('#ai').onclick = () => assistant.open();
+$('#ai').onclick = assistant.launch;
 $('#brand').onclick = $('#project').onclick = projectMenu;
 $('#undo').onclick = () => travel(true);
 $('#redo').onclick = () => travel(false);

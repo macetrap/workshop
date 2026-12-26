@@ -27,9 +27,17 @@ Open **Build** and select a part. Use **+ Object** in the bottom toolbar to choo
 
 Red, green and blue represent the part’s local X, Y and Z axes. The center grip moves on the horizontal world plane. Orbit if a handle points straight at the camera. Without WebGL the editor offers a top view with horizontal controls and Y rotation. Numeric fields remain available.
 
+## Floating AI chat
+
+Click **AI**, paste your own OpenAI API key in the password field and choose **Start Chat**. The first message checks the key. Use **•••** to change model, start a new conversation or disconnect. Drag the header to move the chat, minimize with **−**, or hide with **×** and reopen with **AI**. Enter sends a message. Shift+Enter starts a new line. The local companion still opens its own panel when paired. Choose **AI Chat** there to use a separate browser key.
+
+This opt-in mode sends requests directly to OpenAI and uses API billing. The key is kept in this tab’s memory, cleared on disconnect or reload, and excluded from saved projects. Scripts or extensions with page access can read browser secrets. [OpenAI recommends keeping keys off the client](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety). For stronger isolation, use the companion under **More options**. Never put keys in a message. Prompts include recent conversation turns, the edit catalog and the current context. Select **Inspect** to see the project excerpt. Changing context clears conversation history.
+
+Ask a question or describe a change. Review a proposed batch before applying it. Changes to the map can make a previous proposal outdated. Ask for a fresh proposal if that happens.
+
 ## AI editing
 
-Click **AI → Try sample edit** to review a launch pad with working node connections. Expand a change to inspect its data. **Apply** commits the batch in one undo step. A proposal can create and edit parts, build repeated structures, add variables, wire world or block graphs, and edit existing nodes. Removals require a separate check. The editor only accepts declarative JSON edits and never runs generated scripts.
+Click **AI → More options → Try sample edit** to review a launch pad with working node connections. Expand a change to inspect its data. **Apply** commits the batch in one undo step. A proposal can create and edit parts, build repeated structures, add variables, wire world or block graphs, and edit existing nodes. Removals require a separate check. The editor only accepts declarative JSON edits and never runs generated scripts.
 
 For targeted edits, select a part and choose **Edit with AI**, or right-click selected nodes and choose **Edit selection with AI**. Check the context selector before sharing a prompt. The default shares an excerpt of the current graph and nearby parts, which can include node text and configuration. **Inspect prompt** shows the exact request. **No project data** sends the guide and your instructions alone. Do not include secrets.
 
@@ -38,7 +46,7 @@ For targeted edits, select a part and choose **Edit with AI**, or right-click se
 1. Start Ollama with an installed chat model. This launcher uses Node.js 20 or newer.
 2. Extract [Workshop-AI.zip](https://macetrap.github.io/workshop/Workshop-AI.zip) and double-click **Start Workshop AI.cmd**. Leave the terminal open.
 3. In the local editor, choose **AI**, describe a change and click **Generate edit**. The launcher prefers qwen3:4b-instruct when installed. Use the manual command below to choose another model.
-4. To edit your existing GitHub Pages draft, keep that page open and use **AI → Connect** there with the temporary pairing code printed in the terminal. The local editor and GitHub Pages have separate browser drafts. Import a project JSON or RLW1 code to transfer a map.
+4. To edit your existing GitHub Pages draft, keep that page open and use **AI → More options → Connect** there with the temporary pairing code printed in the terminal. The local editor and GitHub Pages have separate browser drafts. Import a project JSON or RLW1 code to transfer a map.
 5. Stop the companion with Ctrl+C. Disconnect in the Connect tab to forget the pairing in that tab.
 
 The first model load can take a few minutes. The compact Ollama catalog is faster. Enable **Full catalog** for less common nodes. If a plan fails validation, change the request, edit the JSON or ask the same model to fix its proposal.
@@ -47,7 +55,7 @@ The first model load can take a few minutes. The compact Ollama catalog is faste
 
 Download [workshop-ai.mjs](https://macetrap.github.io/workshop/workshop-ai.mjs) and open a terminal in its folder. For OpenAI, run `node workshop-ai.mjs` and enter the key in the hidden terminal prompt. It also accepts OPENAI_API_KEY from the process environment. To select a model explicitly, run `node workshop-ai.mjs openai gpt-5-mini` or `node workshop-ai.mjs ollama MODEL`. Replace MODEL with an installed Ollama model name.
 
-In the [hosted editor](https://macetrap.github.io/workshop/), open **AI → Connect** and paste only the pairing code. Keep this temporary code private. Allow loopback access if prompted. If access is blocked, use the bundled editor at `http://127.0.0.1:48773/` from a full download. The bridge accepts requests from this local origin and `https://macetrap.github.io` only. Other site owners need to set their own trusted origin in the bridge.
+In the [hosted editor](https://macetrap.github.io/workshop/), open **AI → More options → Connect** and paste only the pairing code. Keep this temporary code private. Allow loopback access if prompted. If access is blocked, use the bundled editor at `http://127.0.0.1:48773/` from a full download. The bridge accepts requests from this local origin and `https://macetrap.github.io` only. Other site owners need to set their own trusted origin in the bridge.
 
 OpenAI requests send the prompt to OpenAI and can incur API charges, including **Retry**. The bridge sets `store: false` and keeps the provider key out of the project, browser and public source. The Ollama adapter requests the service at `127.0.0.1:11434`. Choose a locally installed model for local inference. See [API key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety), [OpenAI JSON mode](https://developers.openai.com/api/docs/guides/structured-outputs) and the [Ollama chat API](https://docs.ollama.com/api/chat).
 

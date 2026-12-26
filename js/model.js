@@ -126,7 +126,9 @@ function toast(msg, ms = 3100) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (e.hidden = true), ms);
 }
+let projectRevision = 0;
 function remember() {
+  projectRevision++;
   dirty = true;
   const snapshot = JSON.stringify({ map, gi, activeObject });
   if (undo.at(-1) !== snapshot) undo.push(snapshot);
@@ -170,6 +172,7 @@ function travel(back) {
   const from = back ? undo : redo,
     to = back ? redo : undo;
   if (!from.length) return;
+  projectRevision++;
   if (sim) stopRun();
   closeAll();
   to.push(JSON.stringify({ map, gi, activeObject }));
@@ -213,6 +216,7 @@ function openGraph(o) {
   switchGraph(i);
 }
 function install(m, code = '', label = '') {
+  projectRevision++;
   assistant.reset();
   build.focusGraph = null;
   if (sim) stopRun();
