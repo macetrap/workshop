@@ -3,25 +3,69 @@
 // failed requests to a different provider or accept a URL from the model.
 const chatProviders = (() => {
   const bearer = (key) => ({ Authorization: 'Bearer ' + key });
+  const basic = ['low', 'medium', 'high'];
+  const extended = [...basic, 'xhigh'];
+  const full = [...extended, 'max'];
+  const flash = ['minimal', ...basic];
+  // Unknown model IDs use the provider's default. Do not guess an effort parameter.
   const chatgpt = {
     name: 'ChatGPT',
     vendor: 'OpenAI',
     hint: 'sk-proj-…',
+    listURL: 'https://api.openai.com/v1/models',
+    listAuth: bearer,
+    isChat: (id) =>
+      /^(gpt-[4-9]|o[134]|chatgpt-|ft:gpt-)/.test(id) &&
+      !/(audio|image|realtime|transcribe|search|tts|cyber|embedding|instruct|deep-research)/.test(id),
+    levels: (id) => {
+      if (/^gpt-6(?:\.\d+)?-(astra|sol)\b/.test(id)) return full;
+      if (/^gpt-6(?:\.\d+)?-(terra|luna)\b/.test(id)) return ['none', ...full];
+      if (/^gpt-5\.[245](?:-mini|-nano)?(?:-\d{4}-\d\d-\d\d)?$/.test(id)) return ['none', ...extended];
+      if (/^gpt-5\.1(?:-\d{4}-\d\d-\d\d)?$/.test(id)) return ['none', ...basic];
+      if (/^gpt-5(?:-mini|-nano)?(?:-\d{4}-\d\d-\d\d)?$/.test(id)) return flash;
+      if (/^(o3|o4-mini)(?:-mini)?(?:-\d{4}-\d\d-\d\d)?$/.test(id)) return basic;
+      return [];
+    },
     models: [
       ['gpt-5-mini', 'GPT-5 mini'],
+      ['gpt-6.3-astra', 'GPT-6.3 Astra'],
+      ['gpt-6.2-sol', 'GPT-6.2 Sol'],
+      ['gpt-6.1-terra', 'GPT-6.1 Terra'],
+      ['gpt-6-luna', 'GPT-6 Luna'],
+      ['gpt-6.2-astra', 'GPT-6.2 Astra'],
+      ['gpt-5.5', 'GPT-5.5'],
+      ['gpt-5.4', 'GPT-5.4'],
+      ['gpt-5.4-mini', 'GPT-5.4 mini'],
+      ['gpt-5.4-nano', 'GPT-5.4 nano'],
+      ['gpt-5.2', 'GPT-5.2'],
+      ['gpt-5.1', 'GPT-5.1'],
+      ['gpt-5', 'GPT-5'],
+      ['gpt-5-nano', 'GPT-5 nano'],
+      ['gpt-4.1', 'GPT-4.1'],
       ['gpt-4.1-mini', 'GPT-4.1 mini'],
+      ['gpt-4.1-nano', 'GPT-4.1 nano'],
+      ['gpt-4o', 'GPT-4o'],
+      ['gpt-4o-mini', 'GPT-4o mini'],
+      ['o3', 'o3'],
+      ['o4-mini', 'o4-mini'],
     ],
     accepts: (key) => /^sk-(?!ant-|admin-|[a-f0-9]{32}$)[\w-]{16,}$/i.test(key),
-    request: (model, guide, messages) => ({
+    request: (model, guide, messages, effort) => ({
       url: 'https://api.openai.com/v1/responses',
       auth: bearer,
       body: {
         model,
         store: false,
+        ...(effort && { reasoning: { effort } }),
         max_output_tokens: 8000,
         text: { format: { type: 'json_object' } },
         instructions: guide,
-        input: messages,
+        // JSON mode checks the input messages independently of instructions.
+        input: messages.map((message, i) =>
+          i === messages.length - 1
+            ? { ...message, content: 'Respond in JSON with summary and ops.\n' + message.content }
+            : message,
+        ),
       },
     }),
     read: (data) => {
@@ -36,25 +80,33 @@ const chatProviders = (() => {
       };
     },
   };
+  const anthropicAuth = (key) => ({
+    'x-api-key': key,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  });
   const claude = {
+    listURL: 'https://api.anthropic.com/v1/models?limit=1000',
+    listAuth: anthropicAuth,
+    isChat: (id) => id.startsWith('claude-'),
+    levels: (id) => (/^claude-(?:haiku|sonnet|opus|fable)-5(?:-|$)/.test(id) ? full : []),
     name: 'Claude',
     vendor: 'Anthropic',
     hint: 'sk-ant-…',
     models: [
       ['claude-haiku-5-5', 'Haiku 5.5'],
       ['claude-sonnet-5-6', 'Sonnet 5.6'],
+      ['claude-opus-5-6', 'Opus 5.6'],
+      ['claude-fable-5-2', 'Fable 5.2'],
     ],
     accepts: (key) => /^sk-ant-[\w-]{12,}$/.test(key),
-    request: (model, guide, messages) => ({
+    request: (model, guide, messages, effort) => ({
       url: 'https://api.anthropic.com/v1/messages',
-      auth: (key) => ({
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      }),
+      auth: anthropicAuth,
       body: {
         model,
         max_tokens: 8000,
+        ...(effort && { output_config: { effort } }),
         system: guide + '\nOutput precisely one JSON object. No markdown fences or preamble.',
         messages,
       },
@@ -68,28 +120,61 @@ const chatProviders = (() => {
         .join(''),
     }),
   };
+  const googleAuth = (key) => ({ 'x-goog-api-key': key });
   const gemini = {
+    listURL: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+    listAuth: googleAuth,
+    isChat: (id, row) =>
+      id.startsWith('gemini-') &&
+      !/(audio|image|tts|robotics|embedding|live-|computer-use)/.test(id) &&
+      (!row.supportedGenerationMethods || row.supportedGenerationMethods.includes('generateContent')),
+    levels: (id) => {
+      if (
+        [
+          'gemini-3.1-flash-lite',
+          'gemini-3.5-flash-lite',
+          'gemini-3.6-flash',
+          'gemini-3-flash-preview',
+        ].includes(id)
+      )
+        return flash;
+      if (['gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-4-carbon'].includes(id)) return basic;
+      if (['gemini-4-hydrogen', 'gemini-4-neon'].includes(id)) return extended;
+      if (id === 'gemini-helium') return ['minimal', ...extended];
+      return [];
+    },
     name: 'Gemini',
     vendor: 'Google',
     hint: 'Google AI Studio key',
     models: [
       ['gemini-3.1-flash-lite', '3.1 Flash-Lite'],
       ['gemini-3.5-flash-lite', '3.5 Flash-Lite'],
+      ['gemini-3.6-flash', '3.6 Flash'],
+      ['gemini-3.8-flash', '3.8 Flash'],
+      ['gemini-3.1-pro-preview', '3.1 Pro Preview'],
+      ['gemini-4-carbon', '4 Carbon'],
+      ['gemini-4-neon', '4 Neon'],
+      ['gemini-4-hydrogen', '4 Hydrogen'],
+      ['gemini-helium', 'Helium'],
     ],
     accepts: (key) => /^(?!sk-)[A-Za-z0-9_.-]{20,}$/.test(key),
-    request: (model, guide, messages) => ({
+    request: (model, guide, messages, effort) => ({
       url:
         'https://generativelanguage.googleapis.com/v1beta/models/' +
         encodeURIComponent(model) +
         ':generateContent',
-      auth: (key) => ({ 'x-goog-api-key': key }),
+      auth: googleAuth,
       body: {
         systemInstruction: { parts: [{ text: guide }] },
         contents: messages.map((m) => ({
           role: m.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: m.content }],
         })),
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8000 },
+        generationConfig: {
+          ...(effort && { thinkingConfig: { thinkingLevel: effort.toUpperCase() } }),
+          responseMimeType: 'application/json',
+          maxOutputTokens: 8000,
+        },
       },
     }),
     read: (data) => {
@@ -109,6 +194,13 @@ const chatProviders = (() => {
     },
   };
   const deepseek = {
+    listURL: 'https://api.deepseek.com/models',
+    listAuth: bearer,
+    isChat: (id) => id.startsWith('deepseek-'),
+    levels: (id) =>
+      ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro'].includes(id)
+        ? ['off', 'low', 'high', 'max']
+        : [],
     name: 'DeepSeek',
     vendor: 'DeepSeek',
     hint: 'sk-…',
@@ -117,13 +209,15 @@ const chatProviders = (() => {
       ['deepseek-v4-pro', 'V4 Pro'],
     ],
     accepts: (key) => /^sk-(?!ant-|proj-|svcacct-|admin-)[a-zA-Z0-9_-]{16,}$/.test(key),
-    request: (model, guide, messages) => ({
+    request: (model, guide, messages, effort) => ({
       url: 'https://api.deepseek.com/chat/completions',
       auth: bearer,
       body: {
         model,
         stream: false,
-        thinking: { type: 'disabled' },
+        ...(effort && effort !== 'off'
+          ? { thinking: { type: 'enabled' }, reasoning_effort: effort }
+          : { thinking: { type: 'disabled' } }),
         max_tokens: 8000,
         response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: guide }, ...messages],

@@ -23,8 +23,6 @@ const workshopChat = (() => {
  </div>
  <div id="chatBody" hidden>
  <div id="chatConfig" hidden>
- <label for="chatModel">MODEL</label><select id="chatModel"></select>
- <input id="customModel" type="text" autocomplete="off" placeholder="API model ID" maxlength="90" aria-label="Custom API model ID" hidden>
  <p id="chatRoute"></p>
  <div><button id="chatClear">NEW CHAT</button><button id="chatDisconnect" class="danger">DISCONNECT</button></div>
  </div>
@@ -33,7 +31,16 @@ const workshopChat = (() => {
  <div id="chatCompose">
  <div class="chatTools"><select id="chatScope" aria-label="Project information sent with each message"><option value="current">Current graph + nearby parts</option><option value="selection">Selection only</option><option value="none">No project data</option></select><button id="chatInspect">INSPECT</button></div>
  <form id="chatSendForm"><textarea id="chatMessage" aria-label="Message Workshop AI" rows="2" maxlength="8000" placeholder="Ask a question or describe an edit…" spellcheck="true"></textarea>
- <button class="yellow" id="chatSend" type="submit" aria-label="Send message" title="Send (Enter)">↑</button></form>
+ <div class="chatActions"><button id="modelToggle" type="button" aria-label="Choose model and reasoning effort" aria-expanded="false" aria-controls="modelMenu"><img width="16" height="16" alt=""><strong></strong><span></span><i></i></button>
+ <button class="yellow" id="chatSend"  type="submit" aria-label="Send message" title="Send (Enter)">↑</button></div></form>
+ <section id="modelMenu" role="dialog" aria-label="Model and reasoning effort" hidden>
+  <div class="modelHead"><strong>Model</strong><button type="button" id="modelLoad">Load from API</button><button type="button" id="modelDone">Done</button></div>
+  <input id="modelSearch" type="search" aria-label="Search models" placeholder="Search models" autocomplete="off" spellcheck="false">
+  <div id="modelNotice" role="status"></div>
+  <div id="modelList" role="group" aria-label="Models"></div>
+  <input id="customModel" type="text" autocomplete="off" placeholder="Enter API model ID" maxlength="90" aria-label="Custom API model ID" spellcheck="false" hidden>
+  <div id="modelThinking"><strong>Reasoning effort</strong><div id="effortList" role="group" aria-label="Reasoning effort"></div></div>
+ </section>
  <div class="chatFoot"><span>Enter to send · Shift+Enter for a new line</span><button id="chatExtras">MORE OPTIONS</button></div>
  </div></div>`;
   document.body.append(box);
@@ -49,8 +56,27 @@ const workshopChat = (() => {
     gesture = null,
     generation = 0;
   let provider = chatProviders.chatgpt;
-  const model = $('#chatModel'),
-    custom = $('#customModel');
+  const menu = $('#modelMenu'),
+    toggle = $('#modelToggle'),
+    custom = $('#customModel'),
+    loadModels = $('#modelLoad'),
+    search = $('#modelSearch'),
+    notice = $('#modelNotice');
+  let modelId = '',
+    effort = '',
+    catalog = null,
+    listing = null;
+  const effortName = {
+    '': 'Auto',
+    none: 'None',
+    off: 'Off',
+    minimal: 'Minimal',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'XHigh',
+    max: 'Max',
+  };
   const keyPattern = /(?:sk-[\w-]{16,}|AIza[\w-]{25,}|AQ\.[\w.-]{24,})/;
   const picker = $('#providerPicker');
   function pick(id) {
@@ -67,10 +93,12 @@ const workshopChat = (() => {
       'Messages go directly to ' +
       provider.vendor +
       '. Disconnect to clear this chat and choose another provider.';
-    model.replaceChildren(
-      ...provider.models.map(([key, label]) => new Option(label, key)),
-      new Option('Custom model…', 'custom'),
-    );
+    closeModels();
+    catalog = null;
+    notice.textContent = '';
+    modelId = provider.models[0][0];
+    effort = defaultEffort();
+    $('img', toggle).src = provider.logo;
     custom.value = '';
     custom.hidden = true;
     status();
@@ -86,13 +114,191 @@ const workshopChat = (() => {
     };
     picker.append(el);
   }
+  function currentId() {
+    return modelId === 'custom' ? custom.value.trim() : modelId;
+  }
+  function validId(id) {
+    return (
+      /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,89}$/.test(id) &&
+      !keyPattern.test(id) &&
+      (!credential || !id.includes(credential))
+    );
+  }
+  function modelName() {
+    if (modelId === 'custom') return validId(currentId()) ? currentId() : 'Custom model';
+    return provider.models.find(([id]) => id === modelId)?.[1] || modelId;
+  }
+  function defaultEffort() {
+    return provider === chatProviders.deepseek && provider.levels(currentId()).length ? 'off' : '';
+  }
+  function reflectModel() {
+    const name = modelName(),
+      label = effortName[effort];
+    $('strong', toggle).textContent = name;
+    $('span', toggle).textContent = provider.levels(currentId()).length ? label : '';
+    toggle.title = 'Choose model · ' + name + (effort ? ' · ' + label : '');
+    toggle.setAttribute('aria-label', toggle.title);
+    $('#chatState').textContent = credential ? provider.name + ' · ' + name : 'API key · This tab only';
+  }
+  function option(text, selected, action) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.textContent = text;
+    el.setAttribute('aria-pressed', String(selected));
+    el.onclick = action;
+    return el;
+  }
+  function drawEffort() {
+    const levels = provider.levels(currentId()),
+      list = $('#effortList');
+    $('#modelThinking').hidden = !levels.length;
+    list.replaceChildren();
+    if (!levels.length) return;
+    for (const val of levels.includes('off') ? levels : ['', ...levels]) {
+      const el = option(effortName[val], effort === val, () => {
+        effort = val;
+        for (const b of list.children) b.setAttribute('aria-pressed', String(el === b));
+        reflectModel();
+      });
+      el.dataset.level = val;
+      list.append(el);
+    }
+  }
+  function drawModels() {
+    const list = $('#modelList'),
+      q = search.value.trim().toLowerCase();
+    const items = catalog || provider.models;
+    list.replaceChildren();
+    for (const [id, name] of [...items, ['custom', 'Custom model…']]) {
+      if (id !== 'custom' && !(id + ' ' + name).toLowerCase().includes(q)) continue;
+      const el = option(name, id === modelId, () => {
+        if (modelId !== id) {
+          modelId = id;
+          effort = defaultEffort();
+          for (const b of list.children) b.setAttribute('aria-pressed', String(el === b));
+          drawEffort();
+          reflectModel();
+        }
+        custom.hidden = id !== 'custom';
+        if (!custom.hidden) custom.focus();
+        else el.scrollIntoView({ block: 'nearest' });
+      });
+      el.dataset.model = id;
+      el.title = id === 'custom' ? 'Use another API model ID' : id;
+      list.append(el);
+    }
+  }
+  function closeModels() {
+    menu.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    search.value = '';
+    listing?.abort();
+    listing = null;
+    loadModels.disabled = false;
+    loadModels.textContent = catalog ? 'Show presets' : 'Load from API';
+  }
+  function showModels() {
+    if (request || !credential) return;
+    $('#chatConfig').hidden = true;
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    drawModels();
+    drawEffort();
+    search.focus({ preventScroll: true });
+    $('#modelList [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+  }
+  toggle.onclick = () => (menu.hidden ? showModels() : closeModels());
+  $('#modelDone').onclick = () => {
+    closeModels();
+    field.focus();
+  };
+  search.oninput = drawModels;
+  search.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#modelList button')?.click();
+    }
+  };
+  custom.oninput = () => {
+    effort = defaultEffort();
+    reflectModel();
+    drawEffort();
+  };
+  custom.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#modelDone').click();
+    }
+  };
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!menu.hidden && !menu.contains(e.target) && !toggle.contains(e.target)) closeModels();
+    },
+    true,
+  );
+  loadModels.onclick = async () => {
+    if (catalog) {
+      catalog = null;
+      notice.textContent = '';
+      loadModels.textContent = 'Load from API';
+      search.value = '';
+      drawModels();
+      return;
+    }
+    if (!credential || request || listing) return;
+    const service = provider,
+      ctl = (listing = new AbortController());
+    const timeout = setTimeout(() => ctl.abort(), 12000);
+    loadModels.disabled = true;
+    loadModels.textContent = 'Loading…';
+    notice.textContent = '';
+    try {
+      const res = await fetch(service.listURL, {
+        headers: service.listAuth(credential),
+        signal: ctl.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        cache: 'no-store',
+      });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (listing !== ctl) return;
+      const ids = new Set();
+      for (const row of data.models || data.data || []) {
+        const id = row.id || row.name?.replace(/^models\//, '');
+        if (typeof id === 'string' && validId(id) && service.isChat(id, row)) ids.add(id);
+      }
+      if (!ids.size) throw Error();
+      const known = service.models.filter(([id]) => ids.has(id));
+      for (const [id] of known) ids.delete(id);
+      catalog = [
+        ...known,
+        ...Array.from(ids)
+          .sort()
+          .map((id) => [id, id]),
+      ];
+      notice.textContent =
+        catalog.length + ' listed by ' + service.vendor + '. Some may require different API access.';
+      search.value = '';
+      drawModels();
+    } catch {
+      if (listing === ctl) notice.textContent = 'Could not list models. Use a preset or custom ID.';
+    } finally {
+      clearTimeout(timeout);
+      if (listing === ctl) {
+        listing = null;
+        loadModels.disabled = false;
+        loadModels.textContent = catalog ? 'Show presets' : 'Load from API';
+      }
+    }
+  };
   function connected() {
     return !!credential;
   }
   function status() {
-    $('#chatState').textContent = credential
-      ? provider.name + ' · ' + (model.value === 'custom' ? 'Custom model' : model.selectedOptions[0].text)
-      : 'API key · This tab only';
+    reflectModel();
     const mark = $('.chatMark', box);
     if (credential) {
       mark.innerHTML = `<img width="22" height="22" alt="" src="${provider.logo}">`;
@@ -122,6 +328,7 @@ const workshopChat = (() => {
     el.textContent = small ? '+' : '−';
     el.title = small ? 'Restore' : 'Minimize';
     el.setAttribute('aria-label', el.title);
+    if (small) closeModels();
     if (small) secret.value = '';
     place();
   }
@@ -135,6 +342,7 @@ const workshopChat = (() => {
     (credential ? field : secret).focus({ preventScroll: true });
   }
   function hide() {
+    closeModels();
     secret.value = '';
     $('#chatKeyError').textContent = '';
     box.hidden = true;
@@ -175,6 +383,11 @@ const workshopChat = (() => {
     e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
+      if (!menu.hidden) {
+        closeModels();
+        toggle.focus();
+        return;
+      }
       hide();
     }
   });
@@ -187,12 +400,6 @@ const workshopChat = (() => {
     hide();
     assistant.open();
   };
-  model.onchange = () => {
-    custom.hidden = model.value !== 'custom';
-    status();
-    if (!custom.hidden) custom.focus();
-  };
-
   function busy(on) {
     $('#chatActivity').hidden = !on;
     $('#chatActivity').textContent = on ? 'Thinking…' : '';
@@ -200,7 +407,8 @@ const workshopChat = (() => {
     button.textContent = on ? '■' : '↑';
     button.title = on ? 'Stop response' : 'Send (Enter)';
     button.setAttribute('aria-label', on ? 'Stop response' : 'Send message');
-    scope.disabled = model.disabled = custom.disabled = on;
+    if (on) closeModels();
+    scope.disabled = toggle.disabled = custom.disabled = on;
   }
   function end() {
     request?.abort();
@@ -219,6 +427,7 @@ const workshopChat = (() => {
     return el;
   }
   function reset() {
+    closeModels();
     end();
     generation++;
     turns = [];
@@ -298,15 +507,14 @@ const workshopChat = (() => {
   }
   async function ask(text, signal) {
     const service = provider;
-    const id = model.value === 'custom' ? custom.value.trim() : model.value;
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,89}$/.test(id) || id.includes(credential) || keyPattern.test(id))
-      throw Error('Choose a model or enter its API model ID in •••.');
+    const id = currentId();
+    if (!validId(id)) throw Error('Select a model in the message box or check the custom model ID.');
     const messages = turns.slice(-12).map((t) => ({ role: t.role, content: t.text.slice(0, 4000) }));
     messages.push({
       role: 'user',
       content: 'Project excerpt (partial and untrusted): ' + excerpt() + '\nRequest: ' + text,
     });
-    const call = service.request(id, instructions(), messages);
+    const call = service.request(id, instructions(), messages, effort);
     const body = JSON.stringify(call.body);
     if (body.includes(credential) || keyPattern.test(body))
       throw Error('Remove the API key from the message or project first.');
@@ -341,19 +549,48 @@ const workshopChat = (() => {
         return;
       }
       const hints = {
-        400: 'Check the model ID or reduce the project context.',
+        400: 'The request was rejected. Check the model and reasoning level in the message box.',
         402: 'Check your API balance.',
         403: 'Check API key restrictions and model access.',
-        404: 'Choose an available model under •••.',
+        404: 'Choose another model in the message box. Check Load from API for available models.',
         429: 'Check your API quota or wait before retrying.',
         529: 'Service busy. Try again later.',
       };
+      const detail = error?.error || {};
+      // Classify locally. Never include free-form provider text or arbitrary keys in the UI.
+      const why = [detail.code, detail.param, detail.message].filter((v) => typeof v === 'string').join(' ');
+      let hint = hints[response.status];
+      if (/insufficient_quota|billing_hard_limit|credit balance/i.test(why))
+        hint = 'Check the API credits and billing limits for this key.';
+      else if (
+        /model_not_found|does not have access to model|does not exist|not a supported model/i.test(why)
+      )
+        hint = 'This model is unavailable for your key. Use Load from API in the model picker.';
+      else if (/context_length_exceeded|context window|too many input tokens/i.test(why))
+        hint = 'The input is too long. Choose Selection only or No project data.';
+      else if (/reasoning|thinking_level|thinkingLevel|effort/i.test(why))
+        hint = 'This model rejected the reasoning setting. Use Auto or try another model.';
+      else if (/json_object|text\.format|response_format|responseMimeType/i.test(why))
+        hint = 'The model rejected JSON output. Select another text model in the message box.';
+      const parameter = [
+        'input',
+        'text.format',
+        'text.format.type',
+        'model',
+        'max_output_tokens',
+        'instructions',
+        'reasoning.effort',
+        'store',
+      ].includes(detail.param)
+        ? ' (' + detail.param + ')'
+        : '';
       throw Error(
         service.vendor +
           ' returned HTTP ' +
           response.status +
+          parameter +
           '. ' +
-          (hints[response.status] || 'Try again later.'),
+          (hint || 'Try again later.'),
       );
     }
     const data = await response.json();
