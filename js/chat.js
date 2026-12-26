@@ -13,6 +13,10 @@ const workshopChat = (() => {
  <div id="chatKeyPage">
  <h3>Choose your AI</h3>
  <div id="providerPicker" role="group" aria-label="AI provider"></div>
+ <details id="planDownload"><summary>Use ChatGPT Plus without an API key</summary>
+ <p>Open the same editor locally on Windows. Requires <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 20+</a>.</p>
+ <a href="https://macetrap.github.io/workshop/Workshop-ChatGPT.zip" class="planLink" download>Download Workshop for ChatGPT ↓</a>
+ <p>Extract the ZIP and open <b>Start ChatGPT.cmd</b>. Choose <b>Continue with ChatGPT</b> in the new editor. Export this map first to bring it with you.</p></details>
  <p id="providerIntro"></p>
  <form id="chatKeyForm" autocomplete="off">
  <label id="providerLabel" for="chatKey">API KEY</label>
@@ -21,9 +25,20 @@ const workshopChat = (() => {
  <div class="error" id="chatKeyError" role="alert"></div><button class="yellow" type="submit">START CHAT</button></form>
  <button id="chatOther">MORE OPTIONS · OLLAMA, COPY &amp; PASTE, AGENTS</button>
  </div>
+ <div id="planPage" hidden>
+ <img alt="" width="38" height="38"><h3>Use your ChatGPT plan</h3>
+ <p>Chat about your map, build parts and edit logic. You review every change.</p>
+ <select id="planAccounts" aria-label="ChatGPT account" hidden></select>
+ <button id="planLogin" disabled><img alt="" width="20" height="20">Continue with ChatGPT</button>
+ <div id="planIssue" role="status"></div>
+ <button id="planCancel" hidden>Cancel sign-in</button>
+ <p class="planFine">Sign in on OpenAI’s page. Messages and selected project data use your ChatGPT allowance or credits. Keep the launcher open while editing.</p>
+ <a class="usageLink" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage ↗</a>
+ </div>
  <div id="chatBody" hidden>
  <div id="chatConfig" hidden>
  <p id="chatRoute"></p>
+ <a id="planUsage" class="usageLink" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>Manage usage ↗</a>
  <div><button id="chatClear">NEW CHAT</button><button id="chatDisconnect" class="danger">DISCONNECT</button></div>
  </div>
  <div id="chatThread" role="log" aria-live="polite"></div>
@@ -49,6 +64,11 @@ const workshopChat = (() => {
     field = $('#chatMessage'),
     scope = $('#chatScope'),
     thread = $('#chatThread');
+  const localPlan = location.origin === 'http://127.0.0.1:48774';
+  const planPage = $('#planPage'),
+    login = $('#planLogin'),
+    accounts = $('#planAccounts'),
+    problem = $('#planIssue');
   let credential = '',
     request = null,
     turns = [],
@@ -82,6 +102,8 @@ const workshopChat = (() => {
   function pick(id) {
     if (credential || request || !Object.hasOwn(chatProviders, id)) return;
     provider = chatProviders[id];
+    $('#planDownload').hidden = provider !== chatProviders.chatgpt;
+    $('#planDownload').open = false;
     for (const el of picker.children) el.setAttribute('aria-pressed', String(el.dataset.provider === id));
     secret.value = '';
     secret.placeholder = 'Paste ' + provider.hint;
@@ -169,7 +191,7 @@ const workshopChat = (() => {
       q = search.value.trim().toLowerCase();
     const items = catalog || provider.models;
     list.replaceChildren();
-    for (const [id, name] of [...items, ['custom', 'Custom model…']]) {
+    for (const [id, name] of localPlan ? items : [...items, ['custom', 'Custom model…']]) {
       if (id !== 'custom' && !(id + ' ' + name).toLowerCase().includes(q)) continue;
       const el = option(name, id === modelId, () => {
         if (modelId !== id) {
@@ -238,6 +260,7 @@ const workshopChat = (() => {
     true,
   );
   loadModels.onclick = async () => {
+    if (localPlan) return;
     if (catalog) {
       catalog = null;
       notice.textContent = '';
@@ -307,7 +330,11 @@ const workshopChat = (() => {
       icons();
     }
     $('#chatSettings').hidden = !credential;
-    $('#chatKeyPage').hidden = !!credential;
+    $('#chatKeyPage').hidden = localPlan || !!credential;
+    planPage.hidden = !localPlan || !!credential;
+    $('#planUsage').hidden = !localPlan;
+    if (localPlan && !credential) $('#chatState').textContent = 'Local editor · ChatGPT';
+    loadModels.hidden = localPlan;
     $('#chatBody').hidden = !credential;
     $('#ai').setAttribute('aria-expanded', String(!box.hidden));
   }
@@ -339,7 +366,7 @@ const workshopChat = (() => {
     box.hidden = false;
     status();
     fold(false);
-    (credential ? field : secret).focus({ preventScroll: true });
+    (credential ? field : localPlan ? login : secret).focus({ preventScroll: true });
   }
   function hide() {
     closeModels();
@@ -445,7 +472,7 @@ const workshopChat = (() => {
   function disconnect() {
     credential = '';
     reset();
-    pick(Object.keys(chatProviders).find((id) => chatProviders[id] === provider));
+    pick(localPlan ? 'chatgpt' : Object.keys(chatProviders).find((id) => chatProviders[id] === provider));
     status();
     $('#chatKeyError').textContent = '';
   }
@@ -457,6 +484,7 @@ const workshopChat = (() => {
   });
   $('#chatKeyForm').onsubmit = (e) => {
     e.preventDefault();
+    if (localPlan) return;
     const value = secret.value.trim();
     secret.value = '';
     if (!provider.accepts(value)) {
@@ -535,6 +563,7 @@ const workshopChat = (() => {
       // Do not echo error bodies. Providers can include credentials in errors.
       const error = await response.json().catch(() => null);
       if (signal.aborted) return;
+      if (localPlan) throw Error(error?.error || 'Close the launcher and open Start ChatGPT.cmd again.');
       const invalid =
         response.status === 401 ||
         error?.error?.details?.some?.((d) => d.reason === 'API_KEY_INVALID') ||
@@ -691,7 +720,9 @@ const workshopChat = (() => {
         ctl.signal.aborted
           ? 'Request timed out. Try a smaller change.'
           : e instanceof TypeError
-            ? 'Could not reach ' + provider.vendor + '. Check your connection or use More options.'
+            ? localPlan
+              ? 'Keep the ChatGPT launcher open. Restart it if needed.'
+              : 'Could not reach ' + provider.vendor + '. Check your connection or use More options.'
             : e instanceof SyntaxError
               ? 'Could not read this reply. Try again.'
               : e.message,
@@ -726,5 +757,177 @@ const workshopChat = (() => {
   pick('chatgpt');
   reset();
   status();
+  if (localPlan) setupLocalPlan();
+  function setupLocalPlan() {
+    // Only the temporary local launch handle reaches this tab. OpenAI tokens stay in Node.
+    const ticket = new URLSearchParams(location.hash.slice(1)).get('workshop');
+    let handle = ticket;
+    try {
+      if (ticket) sessionStorage.setItem('workshop-launch', ticket);
+      else handle = sessionStorage.getItem('workshop-launch');
+    } catch {}
+    if (location.hash) history.replaceState(null, '', '/');
+    const logo = chatProviders.chatgpt.logo;
+    for (const img of planPage.querySelectorAll('img')) img.src = logo;
+    const cancel = $('#planCancel');
+    const restart = 'Open Start ChatGPT.cmd and use the tab it opens.';
+    let interval,
+      serial = 0;
+    const headers = () => ({ 'Content-Type': 'application/json', 'X-Workshop-Session': handle });
+    async function post(action, data = {}) {
+      if (!handle) throw Error(restart);
+      let response;
+      try {
+        response = await fetch('/plan/' + action, {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify(data),
+          cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+        });
+      } catch {
+        throw Error(restart);
+      }
+      if (response.status === 403) throw Error(restart);
+      const reply = await response.json();
+      if (!response.ok) throw Error(reply.error || restart);
+      return reply;
+    }
+    function usePlan(info) {
+      // Reuse the existing review, context, undo and chat pipeline. No API key fallback.
+      const choices = info.models;
+      provider = {
+        name: 'ChatGPT plan',
+        vendor: 'OpenAI',
+        logo,
+        models: choices.map((m) => [m.id, m.name]),
+        levels: (id) => {
+          const levels = choices.find((m) => m.id === id)?.levels;
+          return levels?.length ? levels : chatProviders.chatgpt.levels(id);
+        },
+        request: (model, instructions, input, effort) => ({
+          url: '/plan/chat',
+          auth: headers,
+          body: { model, instructions, input, effort, sessionId: info.sessionId },
+        }),
+        read: (data) => ({ raw: data.result }),
+      };
+      modelId = choices[0].id;
+      credential = handle;
+      effort = '';
+      catalog = null;
+      $('#chatRoute').textContent =
+        info.account + ' · Using your ChatGPT plan or credits. Sign out to switch accounts.';
+      $('#chatDisconnect').textContent = 'SIGN OUT';
+      reset();
+      status();
+      open();
+      if (info.welcome) {
+        modal(
+          'You’re using your ChatGPT plan',
+          '<p>Eligible Workshop messages use your ChatGPT allowance or credits. Review your limits in <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">ChatGPT settings</a>.</p><button id="planGotIt" class="yellow">Got it</button>',
+        );
+        $('#planGotIt').onclick = () => {
+          closeModal();
+          field.focus();
+        };
+        post('welcome').catch(() => {});
+      }
+    }
+    function waiting(on) {
+      accounts.disabled = login.disabled = on;
+      cancel.hidden = !on;
+      problem.textContent = on ? 'Finish signing in on OpenAI’s page.' : '';
+    }
+    function refresh(info) {
+      if (info.pending) {
+        waiting(true);
+        interval = setTimeout(check, 1000);
+        return;
+      }
+      waiting(false);
+      if (info.account) {
+        usePlan(info);
+        return;
+      }
+      accounts.replaceChildren(
+        ...info.profiles.map((name, i) => new Option(name, String(i))),
+        new Option('Add another account', 'new'),
+      );
+      accounts.hidden = !info.profiles.length;
+      problem.textContent = info.issue || '';
+    }
+    async function check() {
+      const my = serial;
+      try {
+        const info = await post('status');
+        if (serial === my) refresh(info);
+      } catch (e) {
+        if (serial === my) {
+          waiting(false);
+          problem.textContent = e.message;
+        }
+      }
+    }
+    login.onclick = async () => {
+      const win = window.open('about:blank', '_blank');
+      if (!win) {
+        problem.textContent = 'Allow pop-ups for this local tab, then try again.';
+        return;
+      }
+      win.opener = null;
+      const my = ++serial;
+      waiting(true);
+      try {
+        const result = await post('start', {
+          index: accounts.hidden || accounts.value === 'new' ? null : Number(accounts.value),
+        });
+        if (my !== serial) {
+          win.close();
+          return;
+        }
+        if (new URL(result.url).origin !== 'https://auth.openai.com') throw Error(restart);
+        win.location.replace(result.url);
+        interval = setTimeout(check, 900);
+      } catch (e) {
+        win.close();
+        if (my === serial) {
+          waiting(false);
+          problem.textContent = e.message;
+        }
+      }
+    };
+    cancel.onclick = async () => {
+      ++serial;
+      clearTimeout(interval);
+      cancel.disabled = true;
+      try {
+        refresh(await post('cancel'));
+      } catch (e) {
+        waiting(false);
+        problem.textContent = e.message;
+      } finally {
+        cancel.disabled = false;
+      }
+    };
+    $('#chatDisconnect').onclick = async () => {
+      ++serial;
+      clearTimeout(interval);
+      disconnect();
+      login.disabled = true;
+      problem.textContent = 'Signing out…';
+      try {
+        refresh(await post('signout'));
+      } catch {
+        problem.textContent = 'Close the launcher. Check ChatGPT settings to confirm disconnection.';
+      }
+    };
+    setTimeout(() => {
+      open();
+      check();
+    }, 0);
+  }
   return { connected, show, selection, reset, open };
 })();

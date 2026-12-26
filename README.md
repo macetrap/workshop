@@ -12,6 +12,16 @@ For GitHub Pages, upload the **contents** of the ZIP to the root of your reposit
 
 The separately supplied, self-contained `index.html` is an alternative for a single-file upload. Use either distribution. You can publish the single file alone under the name `index.html`.
 
+## Use a ChatGPT plan in the local editor
+
+1. On Windows, extract [Workshop for ChatGPT](https://macetrap.github.io/workshop/Workshop-ChatGPT.zip). You need [Node.js 20 or later](https://nodejs.org/). Keep the files together.
+2. Double-click **Start ChatGPT.cmd**. Leave its window open. The local editor opens in your browser. On macOS or Linux, run `node workshop-chatgpt.mjs` and open the private local link it prints.
+3. Choose **Continue with ChatGPT**, sign in on OpenAI’s page and allow plan usage. Return to the editor to chat, review edits and undo changes. Your account supplies the model list. Choose **••• → Sign out** to switch accounts.
+
+This local edition uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) for eligible accounts. Requests use your ChatGPT allowance or credits. [Manage usage](https://chatgpt.com/settings/usage). The sign-in flow never falls back to API billing. Its local server listens only on 127.0.0.1 port 48774. Do not share its launch link. OpenAI tokens remain in memory in the launcher. Sign out before closing it to revoke the session. The next launch requires sign-in. Only registration metadata (host ID, client ID, hashed account identifier, number and welcome status) stays on disk in %LOCALAPPDATA%\RedlinerStudio on Windows. Each launch has a separate temporary local session handle in the browser tab.
+
+Local and hosted versions have separate autosaves. Export your project from one and import it in the other to move a map. The public GitHub Pages editor offers a download and separate API-key mode. ChatGPT plan requests run only in the local edition.
+
 ## Build by dragging
 
 Open **Build** and select a part. Use **+ Object** in the bottom toolbar to choose a shape and click in the scene to place it. **Quick Add** in the list places an object near the center of the view.

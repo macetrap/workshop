@@ -2626,3 +2626,81 @@ body.running #corners .bar:first-child {
     max-height: calc(100% - 12px);
   }
 }
+
+#planDownload {
+  margin: 12px 0;
+  background: #f3f5f8;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+#planDownload summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  color: #1b222b;
+}
+#planDownload p {
+  margin: 9px 0 0;
+  font-size: 13px;
+}
+#planDownload a,
+.usageLink {
+  color: #2d5079;
+  text-decoration: underline;
+  font-size: 13px;
+}
+#planDownload .planLink {
+  display: block;
+  margin-top: 9px;
+  font-weight: bold;
+}
+#planPage {
+  padding: 26px 22px;
+  overflow: auto;
+}
+#planPage h3 {
+  font-size: 23px;
+  margin-top: 15px;
+}
+#planPage p {
+  font-size: 15px;
+  line-height: 1.42;
+}
+#planLogin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: #111;
+  color: white;
+  border-radius: 24px;
+  width: 100%;
+  height: 43px;
+  font: 600 14px Arial;
+}
+#planLogin img {
+  filter: invert(1);
+}
+#planAccounts {
+  width: 100%;
+  margin-bottom: 10px;
+}
+#planIssue {
+  font-size: 14px;
+  color: #88342e;
+  line-height: 1.45;
+}
+#planIssue:not(:empty) {
+  margin: 10px 0;
+}
+#planPage .planFine {
+  font-size: 13px;
+  margin: 14px 0 7px;
+}
+.usageLink {
+  display: inline-block;
+  font-weight: 650;
+}
+#planUsage {
+  margin: 0 0 10px;
+}
