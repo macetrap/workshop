@@ -8959,12 +8959,16 @@ function validate(m) {
     throw Error('Invalid map object.');
   return m;
 }
+// Only the prefix is case-insensitive. The Base64 payload must remain intact.
+function hasWorkshopPrefix(text) {
+  return /^RLW1:/i.test(text);
+}
 async function decode(text) {
   text = text.trim();
   if (text.length > MAX) throw Error('File too large.');
   let code = '',
     json = text;
-  if (text.startsWith('RLW1:')) {
+  if (hasWorkshopPrefix(text)) {
     const data = text.slice(5).replace(/\s/g, '');
     if (!data || !/^[\w+/]+=*$/.test(data) || data.includes('_')) throw Error('Invalid Base64 in RLW1.');
     const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
@@ -12962,7 +12966,7 @@ window.addEventListener('pointerup', (e) => {
 window.addEventListener('paste', (e) => {
   if (!typing(e)) {
     const text = e.clipboardData.getData('text').trim();
-    if (text.startsWith('RLW1:')) loadText(text);
+    if (hasWorkshopPrefix(text)) loadText(text);
   }
 });
 window.addEventListener('pagehide', () => {

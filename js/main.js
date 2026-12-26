@@ -330,7 +330,7 @@ window.addEventListener('pointerup', (e) => {
 window.addEventListener('paste', (e) => {
   if (!typing(e)) {
     const text = e.clipboardData.getData('text').trim();
-    if (text.startsWith('RLW1:')) loadText(text);
+    if (hasWorkshopPrefix(text)) loadText(text);
   }
 });
 window.addEventListener('pagehide', () => {
