@@ -2,6 +2,8 @@
 
 A browser editor for Redliner Workshop logic. This community tool works on local copies of your files. It does not connect to Roblox. Import and export run locally. The optional AI tools let you choose what context to share.
 
+Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](assets/lobe-icons-license.txt). The marks belong to their respective owners.
+
 ## Open or publish
 
 Double-click `index.html` after extracting this folder. Keep `assets/`, `js/` and `style.css` next to it. A recent desktop version of Edge or Chrome with JavaScript and WebAssembly enabled is recommended. No build command, backend or API key is required.
@@ -29,9 +31,9 @@ Red, green and blue represent the part’s local X, Y and Z axes. The center gri
 
 ## Floating AI chat
 
-Click **AI**, paste your own OpenAI API key in the password field and choose **Start Chat**. The first message checks the key. Use **•••** to change model, start a new conversation or disconnect. Drag the header to move the chat, minimize with **−**, or hide with **×** and reopen with **AI**. Enter sends a message. Shift+Enter starts a new line. The local companion still opens its own panel when paired. Choose **AI Chat** there to use a separate browser key.
+Click **AI**, select **ChatGPT** (OpenAI), **Claude** (Anthropic), **Gemini** (Google AI Studio) or **DeepSeek**, then paste the matching API key in the password field and choose **Start Chat**. The first message checks the key. Use **•••** to select a model, enter a custom model ID, start a new conversation or disconnect. Choose **Disconnect** to clear the conversation and switch providers. Drag the header to move the chat, minimize with **−**, or hide with **×** and reopen with **AI**. Enter sends a message. Shift+Enter starts a new line. The local companion still opens its own panel when paired. Choose **AI Chat** there to use a separate browser key.
 
-This opt-in mode sends requests directly to OpenAI and uses API billing. The key is kept in this tab’s memory, cleared on disconnect or reload, and excluded from saved projects. Scripts or extensions with page access can read browser secrets. [OpenAI recommends keeping keys off the client](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety). For stronger isolation, use the companion under **More options**. Never put keys in a message. Prompts include recent conversation turns, the edit catalog and the current context. Select **Inspect** to see the project excerpt. Changing context clears conversation history.
+This opt-in mode sends requests directly to the selected provider and uses API billing. There is no automatic fallback to another provider. Chat subscriptions do not supply an API key. The key is kept in this tab’s memory, cleared on disconnect or reload, and excluded from saved projects. Scripts or extensions with page access can read browser secrets. [OpenAI recommends keeping keys off the client](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety). For stronger isolation, use the companion under **More options**. Never put keys in a message. Prompts include recent conversation turns, the edit catalog and the current context. Select **Inspect** to see the project excerpt. Changing context clears conversation history.
 
 Ask a question or describe a change. Review a proposed batch before applying it. Changes to the map can make a previous proposal outdated. Ask for a fresh proposal if that happens.
 

@@ -555,7 +555,7 @@ const assistant = (() => {
      paired
        ? `<p>${esc(paired.provider)} · ${esc(paired.model)}. Only requests made with Generate Edit go to this model.</p><div class="aiBottom"><button id="aiForget">DISCONNECT</button><button class="yellow" id="aiUse">CREATE EDIT</button></div>`
        : `
-    <p>The companion runs on your computer. Use the terminal for companion keys. The separate AI Chat option accepts an OpenAI key in the browser. Never paste a key into a project or pairing field.</p>
+    <p>The companion runs on your computer. Use the terminal for companion keys. The separate AI Chat option accepts OpenAI, Anthropic, Google or DeepSeek keys in the browser. Never paste a key into a project or pairing field.</p>
     <p><a href="https://macetrap.github.io/workshop/Workshop-AI.zip" class="aiBundle" target="_blank" rel="noopener noreferrer">Download the Windows launcher</a> for Node.js + local Ollama. Extract it, then open <b>Start Workshop AI.cmd</b>.</p>
     <details class="aiDetails"><summary>Manual setup or OpenAI API key</summary><ol><li>Save <a id="aiDownload" href="${location.protocol === 'https:' ? './workshop-ai.mjs' : bridgeUrl}" download="workshop-ai.mjs" target="_blank" rel="noopener noreferrer">workshop-ai.mjs</a>. Use <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Node.js 20+</a>.</li>
     <li>Open a terminal in its folder. Run one command and leave it open.<code>node workshop-ai.mjs</code>For OpenAI, enter the key there or set OPENAI_API_KEY. API charges may apply.<code>node workshop-ai.mjs ollama MODEL</code>For Ollama, replace MODEL with an installed model name.</li>
