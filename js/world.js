@@ -1,5 +1,5 @@
 'use strict';
-// A lightweight scene for selecting Workshop targets. Imported mesh assets are proxies.
+// Workshop scene. Asset previews are optional and never change picking IDs.
 const stage = $('#stage'),
   other = $('#other'),
   hud = $('#hud');
@@ -70,7 +70,7 @@ function buildScene() {
   }
   if (scene)
     scene.traverse((o) => {
-      o.geometry?.dispose();
+      if (!o.isSprite && !o.geometry?.userData.workshopAsset) o.geometry?.dispose();
       if (o.material) for (const m of [].concat(o.material)) m.dispose();
     });
   scene = new T.Scene();
@@ -145,10 +145,11 @@ function buildScene() {
       geom.computeVertexNormals();
     }
     const mesh = row.t === 'npc' ? mannequin(T, mat) : new T.Mesh(geom, mat);
+    StudioAssets.worldMesh(mesh, row);
     mesh.userData.id = row.id;
     mesh.scale.set(x, y, z);
     mesh.position.set(...row.p);
-    if (Array.isArray(row.r)) mesh.rotation.set(...row.r.map((a) => (a * Math.PI) / 180));
+    applyRotation(mesh, row);
     scene.add(mesh);
     meshes.push(mesh);
     if (row.id === activeObject && tab === 'build') {
@@ -188,6 +189,7 @@ function paintStage() {
         ctx.translate(-r.p[0], -r.p[2]);
         ctx.fillStyle = '#' + color(r.c, '8797ae');
         ctx.fillRect(r.p[0] - r.s[0] / 2, r.p[2] - r.s[2] / 2, r.s[0], r.s[2]);
+        StudioAssets.flatImage(ctx, r);
         ctx.strokeStyle = r.id === activeObject ? '#ffd500' : '#ffffff42';
         ctx.lineWidth = 1 / s;
         ctx.strokeRect(r.p[0] - r.s[0] / 2, r.p[2] - r.s[2] / 2, r.s[0], r.s[2]);
@@ -290,6 +292,7 @@ function buildPanel() {
   const left = $('#left'),
     right = $('#right');
   left.innerHTML = '<button id="addobject" class="black">+ OBJECT</button>' + searchHTML('Find blocks');
+  StudioAssets.browse(left);
   listSearch(
     left,
     map.rows.map((x) => ['', x.n || x.name ? objName(x) + ' · ' + x.id : objName(x), x.t, x.id]),
@@ -334,6 +337,7 @@ function buildPanel() {
     $('#editlogic').onclick = () => openGraph({ k: 'block', id: r.id });
     const props = $('#props');
     propBox(props, r, 'n', 'Name', '', () => buildPanel());
+    StudioAssets.partFields(props, r);
     for (const [key, label] of [
       ['p', 'Position'],
       ['s', 'Size'],
@@ -368,6 +372,7 @@ function buildPanel() {
     if (r.t === 'part') propBox(props, r, 'm', 'Material', 'Plastic', refreshScene);
     $('#rawobject').onclick = () =>
       objectJSON(r, () => {
+        StudioAssets.sync();
         refreshScene();
         buildPanel();
       });
@@ -502,7 +507,8 @@ function paintHud() {
         'linear-gradient(90deg,#' + color(e.fill, 'ffd500') + ' 65%,#' + color(e.bg, '191c20') + ' 65%)';
       el.textContent = '';
     }
-    if (e.t === 'game' || e.t === 'image') el.style.outline = '1px dashed white';
+    if (e.t === 'game') el.style.outline = '1px dashed white';
+    if (e.t === 'image') StudioAssets.hudImage(el, e, true);
     el.onpointerdown = (ev) => {
       ev.preventDefault();
       const x = ev.clientX,
@@ -529,6 +535,7 @@ function paintHud() {
   }
 }
 function uiPanel() {
+  StudioAssets.sync();
   const screens = map.hud?.screens || [],
     s = screens[screenIndex],
     e = s?.els?.find((x) => x.id === elementId);
@@ -543,6 +550,8 @@ function uiPanel() {
   if (s) {
     left.innerHTML =
       '<div class="row wrap" id="types"></div><div class="grouphead">LAYERS</div><div class="list"></div>';
+    StudioAssets.browse(left);
+    $('#types').after($('.assetBrowse', left));
     for (const tmpl of ELEMENTS) {
       const key = tmpl.piece || tmpl.t,
         b = document.createElement('button');
@@ -572,6 +581,7 @@ function uiPanel() {
     if (e) {
       const fields = document.createElement('div');
       right.append(fields);
+      if (e.t === 'image') StudioAssets.imageFields(fields, e);
       for (const key of [
         'name',
         'text',
@@ -587,7 +597,7 @@ function uiPanel() {
         'bg_t',
         'fill',
         'max',
-        'img',
+        ...(e.t === 'image' ? [] : ['img']),
       ])
         if (key in e)
           propBox(
@@ -596,7 +606,7 @@ function uiPanel() {
             key,
             key,
             e[key],
-            paintHud,
+            key === 'name' ? uiPanel : paintHud,
             ['bg', 'color', 'fill'].includes(key) ? 'color' : '',
           );
       const more = document.createElement('button');
@@ -792,7 +802,7 @@ function paintRun(run) {
       if (!r) continue;
       mesh.visible = r.visible !== false && r.visible !== 0 && (r.hp ?? 1) > 0;
       if (Array.isArray(r.p)) mesh.position.set(...r.p);
-      if (Array.isArray(r.r)) mesh.rotation.set(...r.r.map((x) => (x * Math.PI) / 180));
+      applyRotation(mesh, r);
       if (Array.isArray(r.s)) mesh.scale.set(...r.s);
       if (mesh.material) {
         if (r.c) mesh.material.color.setHex(parseInt(color(r.c), 16));
@@ -861,6 +871,7 @@ function paintRun(run) {
         pointerEvents: e.t === 'button' ? 'auto' : 'none',
       });
       el.textContent = run.text(e.text || '', {});
+      if (e.t === 'image') StudioAssets.hudImage(el, e);
       if (e.t === 'bar') {
         const ratio = clamp((e.bar ?? run.vars[e.v] ?? 0) / Math.max(1, e.max || 100), 0, 1);
         el.style.background =

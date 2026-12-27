@@ -1,6 +1,6 @@
 # Redliner Studio
 
-A browser editor for Redliner Workshop logic. This community tool works on local copies of your files. It does not connect to Roblox. Import and export run locally. The optional AI tools let you choose what context to share.
+A browser editor for Redliner Workshop logic. This community tool works on local copies of your files. Import and export run locally. You can optionally load Roblox previews for asset IDs. The optional AI tools let you choose what context to share.
 
 Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](assets/lobe-icons-license.txt). The marks belong to their respective owners.
 
@@ -11,6 +11,26 @@ Double-click `index.html` after extracting this folder. Keep `assets/`, `js/` an
 For GitHub Pages, upload the **contents** of the ZIP to the root of your repository. In the repository’s **Settings → Pages**, choose **Deploy from a branch**, select your publishing branch and **/ (root)**, then save. The site uses relative paths and works under a repository subfolder. Keep private map exports outside the public repository.
 
 The separately supplied, self-contained `index.html` is an alternative for a single-file upload. Use either distribution. You can publish the single file alone under the name `index.html`.
+
+## Roblox asset previews
+
+When importing RLW1 or JSON, check **Load Roblox previews with this project**. For a project already open, use **R → Roblox assets → Load previews**. The picture icon beside Export opens the same list. Search by name, type, usage or ID. Choose a usage to jump to the corresponding HUD layer, Build object or logic node. **Automatically load previews** remembers the choice in this browser. **Turn off** cancels requests and clears this session’s previews.
+
+- **UI and Run → Scene** show assigned images. Select an image layer to pick another library image or enter an ID. Display options include fit, stretch, crop, tint and transparency. A new ID creates a project image entry. Unassigned entries appear in the Assets list too.
+- **Build** shows decals and textures. For meshes, public previews appear as a flat thumbnail in a selectable box. Select a mesh in Assets and choose **Link .obj or .mesh** to see a real static shape. Drag in the preview to rotate it or use the arrow keys. WebGL is required for 3D. You can also link a local PNG, JPEG or WebP to an image ID. Linked files are temporary, stay in the tab and are never included in exports.
+- Other recognized references, including sounds and animations, can have a public thumbnail and an ID. This viewer does not play them. Private, blocked or missing images may be unavailable. Retry missing items after a temporary error. Large maps start with up to 96 IDs. Select other entries to load them.
+- The editor follows `c:` references to `hud.images[].asset` and `hud.sounds[].asset`, reads `tex` on decals, and recognizes direct asset fields, `rbxassetid://`, asset-type `rbxthumb://` and common Roblox URLs. It keeps ordinary block, screen and node IDs separate. Mesh field spellings such as `mid`, `mesh` and `meshId` are inferred. The default new mesh ID field is `mesh`. Raw property names in existing maps are retained. A thumbnail may have different cropping, resolution or proportions from the original.
+
+### Privacy and local 3D access
+
+The website and standalone HTML use [RoProxy](https://devforum.roblox.com/t/1508367) for public ID lookups because browser code on GitHub Pages cannot read Roblox’s thumbnail API directly. This third party receives requested asset IDs and network metadata. The editor downloads images from Roblox’s CDN. Preview requests omit credentials, project files and names. The service can be unavailable. Leave this option off for sensitive projects.
+
+To skip the relay, extract [Workshop Assets](https://macetrap.github.io/workshop/Workshop-Assets.zip), install [Node.js 20+](https://nodejs.org/) if needed, and open **Start Assets.cmd**. Import the project there. It uses the official [Roblox thumbnails API](https://create.roblox.com/docs/cloud/reference/features/thumbnails) without a key. Updated local ChatGPT and Workshop AI launchers also use Roblox directly for public thumbnails. Each launcher has separate browser storage.
+
+For authorized mesh downloads, open **Start 3D.cmd** instead (`node workshop-assets.mjs --key` in a terminal). The optional hidden prompt accepts a [Roblox Open Cloud key](https://create.roblox.com/docs/cloud/auth/api-keys) with [Asset Delivery access](https://devforum.roblox.com/t/3574403) for your permitted assets. Use a dedicated, limited key. Never paste cookies or credentials into the project, chat or website. The launcher keeps the key in memory and listens only on 127.0.0.1 port 48775. Keep the launch link private. Choose a mesh in Assets and click **Load 3D by ID**. The launcher sends the key only to Roblox’s asset delivery API. Close the launcher when finished.
+
+This supports static OBJ geometry and common [Roblox FileMesh layouts](https://devforum.roblox.com/t/326114) through version 7, with the highest detail level, UVs and normals where available. Mesh previews fit the saved size. Rigging, animations, external OBJ material files and Roblox model containers are unsupported. Preview files are limited to 12 MiB, images to 16 megapixels and mesh buffers to 300,000 vertices and 300,000 faces. A successful preview does not grant permission to use an asset in a game.
+
 
 ## Use a ChatGPT plan in the local editor
 
@@ -165,12 +185,14 @@ The browser keeps one local draft when storage is available. Clearing site data,
 
 - The catalog comes from observed v4 maps with v2 HUDs. It includes 138 types from ten categories. Positions, IDs, configuration fields, named wires and unedited map data are retained. Unknown node types have a JSON editor. Notes and frames are carried through as data.
 - The codec reads standard Base64 after `RLW1:` and Zstandard-compressed UTF-8 JSON. Unmodified imports with the observed frame flags reuse the original code. New output uses level 3 with a stored content size and no checksum. The encoder decompresses and checks the JSON before offering it. The editor limits input and decoded data to 32 MiB and individual graphs to 6,000 nodes and 24,000 wires.
-- The simulator supports one local player, event injection, timers, variables, branches, loops, functions, messages, basic HUD changes and animated block moves. Use **Trigger** to test events that normally originate in the game. Loop limits and polling protect the browser. **Trace only** actions are recorded without applying an engine effect. Combat, physics, NPC AI, audio, real multiplayer and persistent storage need Workshop. The Scene view approximates geometry and uses placeholders for custom assets.
+- The simulator supports one local player, event injection, timers, variables, branches, loops, functions, messages, basic HUD changes and animated block moves. Use **Trigger** to test events that normally originate in the game. Loop limits and polling protect the browser. **Trace only** actions are recorded without applying an engine effect. Combat, physics, NPC AI, audio, real multiplayer and persistent storage need Workshop. The Scene view approximates geometry and uses placeholders for unavailable assets.
 - The default **ƒ** editor saves Workshop values directly in RLW1. Studio preview options and older Studio expressions still require project JSON to preserve their formulas. The simulator approximates single-player behavior and reports unavailable data.
 - Some dropdown values, variable limits and port names are inferred from the UI. The graph checker can flag common issues but cannot verify every Workshop constraint. Import in Redliner itself has not been tested on newly generated codes.
 
 ## Source
 
-The entry point is `index.html`. The editable scripts in `js/` cover the node catalog, map model and codec, graph interaction, panels, 3D and HUD views, simulator and startup. Dependencies in `assets/` are bundled locally. Three.js 0.188.0 handles the 3D view, @bokuweb/zstd-wasm 0.0.28 provides Zstandard, and Roboto Condensed supplies the interface typeface. Notices accompany those files.
+The entry point is `index.html`. The editable scripts in `js/` cover the node catalog, map model and codec, graph interaction, panels, 3D and HUD views, simulator and startup. Dependencies in `assets/` are bundled locally. Three.js 0.188.0 handles the 3D view, its bundled Google Draco decoder handles compressed meshes, @bokuweb/zstd-wasm 0.0.28 provides Zstandard, and Roboto Condensed supplies the interface typeface. Notices accompany those files.
+
+In a source checkout, run `node --test tests/assets.test.mjs` to check ID handling, static mesh parsing and access controls on the local launcher without a Roblox account.
 
 This is an independent editor with a video-referenced interface. It is not affiliated with the developers of Redliner or Roblox.

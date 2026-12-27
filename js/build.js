@@ -20,9 +20,13 @@ const vec = (a = [0, 0, 0]) => new Stage3D.Vector3(...a);
 const rounded = (x) => Math.round(x * 10000) / 10000;
 const gridValue = (x, step) => (step ? Math.round(x / step) * step : x);
 const activeRow = () => map.rows.find((r) => r.id === activeObject);
+// Decals are laid down with a 90 degree pitch before their world yaw.
+function applyRotation(object, row) {
+  object.rotation.set(...(row.r || [0, 0, 0]).map((x) => x * rad), row.t === 'decal' ? 'YXZ' : 'XYZ');
+}
 function localAxes(row) {
   const pivot = new Stage3D.Group();
-  pivot.rotation.set(...(row.r || [0, 0, 0]).map((x) => x * rad));
+  applyRotation(pivot, row);
   return [0, 1, 2].map((i) => vec().setComponent(i, 1).applyQuaternion(pivot.quaternion));
 }
 function stagePoint(e) {
@@ -225,7 +229,7 @@ function setPreview(row) {
       const grid = scene.children.find((o) => o.userData.floor === row.id);
       if (grid) grid.visible = false;
       mesh.position.set(...row.p);
-      mesh.rotation.set(...(row.r || [0, 0, 0]).map((x) => x * rad));
+      applyRotation(mesh, row);
       mesh.scale.set(...(row.s || [2, 2, 2]));
     }
     paintStage();
@@ -287,7 +291,7 @@ function updateTransform(e) {
     d.previous = next;
     const angle = gridValue(d.angle, e.altKey ? 0 : build.angle);
     const pivot = new Stage3D.Group();
-    pivot.rotation.set(...(row.r || [0, 0, 0]).map((v) => v * rad));
+    applyRotation(pivot, row);
     pivot.rotateOnWorldAxis(d.dir, angle * rad);
     row.r = pivot.rotation
       .toArray()

@@ -154,6 +154,7 @@ function changed() {
 }
 function saveNow() {
   clearTimeout(saveTimer);
+  StudioAssets.sync();
   return projects.save();
 }
 function travel(back) {
@@ -204,7 +205,7 @@ function openGraph(o) {
   }
   switchGraph(i);
 }
-function install(m, code = '', label = '', saved = null) {
+function install(m, code = '', label = '', saved = null, previews) {
   clearTimeout(saveTimer);
   projects.detach();
   projectRevision++;
@@ -230,10 +231,12 @@ function install(m, code = '', label = '', saved = null) {
   activeObject = elementId = null;
   screenIndex = 0;
   resetStage();
+  StudioAssets.begin(previews);
   renderAll(!saved?.draft.view || view.fit);
   if (saved) projects.bind(saved.entry, saved.data);
   else saveNow();
-  if (label) toast(label);
+  if (label)
+    toast(label + (StudioAssets.count() ? ' · ' + StudioAssets.count() + ' Roblox IDs in Assets' : ''));
 }
 // Reject dangerous sizes before handing an untrusted frame to the WASM allocator.
 const MAX = 32 * 1024 * 1024;

@@ -1,5 +1,6 @@
 'use strict';
 const paths = {
+  assets: 'M3 4h18v16H3Z M3 16l5-5 4 4 3-3 6 6 M16 8.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
   folder: 'M2 6a2 2 0 012-2h5l2.5 3H20a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2Z M2 10h20',
   spark: 'M10 3 12.6 10 20 13 12.6 15.7 10 23 7.3 15.7 1 13 7.3 10Z M19 1v6m-3-3h6',
   up: 'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
@@ -19,6 +20,7 @@ function icons() {
       '"/></svg>';
 }
 function renderAll(fit = false) {
+  StudioAssets.sync();
   for (const b of $$('[data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
   const logic = tab === 'logic';
   for (const id of ['canvas', 'corners', 'owner', 'tools']) $('#' + id).hidden = !logic;
@@ -56,6 +58,7 @@ function projectMenu() {
   menu(...anchor($('#brand')), [
     [upper(projects.active()?.title || map.name || 'Untitled'), null],
     ['Projects · Save and open', projects.show],
+    ['Roblox assets', StudioAssets.show],
     [
       projects.active() ? 'Rename Redliner map' : 'Rename project',
       () =>
@@ -191,6 +194,7 @@ $('#brand').onclick = $('#project').onclick = projectMenu;
 $('#undo').onclick = () => travel(true);
 $('#redo').onclick = () => travel(false);
 $('#projects').onclick = projects.show;
+$('#assets').onclick = () => StudioAssets.show();
 $('#import').onclick = importBox;
 $('#export').onclick = exportBox;
 $('#owner').onclick = graphMenu;
@@ -433,6 +437,7 @@ async function boot() {
       document.body.inert = false;
     }
   } else if (!stored) map = starter();
+  StudioAssets.begin();
   renderAll(!stored || view.fit);
   if (projects.active()) saveNow();
   else $('#saved').textContent = stored ? 'SAVED' : '';

@@ -1,5 +1,6 @@
 // Local edition only. See https://developers.openai.com/siwc/token-sharing-open-source
 // Node 20+. Never load or exchange keys, cookies or credentials from other apps.
+import { assetRoutes } from './workshop-assets.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID, createPublicKey, verify } from 'node:crypto';
 import { readFileSync, mkdirSync, renameSync, writeFileSync, existsSync } from 'node:fs';
@@ -470,6 +471,7 @@ export function createPlanServer(file, launch) {
       signingOut = false;
     }
   }
+  const preview = assetRoutes();
   const server = createServer(async (req, res) => {
     const local = '127.0.0.1:' + server.address().port,
       origin = 'http://' + local;
@@ -484,6 +486,7 @@ export function createPlanServer(file, launch) {
     };
     try {
       if (req.headers.host !== local) return send(403, {});
+      if (req.url === '/assets/thumbs') return preview(req, res, local);
       if (req.method === 'GET') {
         if (req.url === '/') {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

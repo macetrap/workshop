@@ -13,6 +13,7 @@ function closePanel() {
   panel.replaceChildren();
 }
 function closeModal() {
+  if ($('#assetGallery')) StudioAssets.close();
   if ($('#aiBody')) assistant.close();
   shade.hidden = true;
   dialog.replaceChildren();
@@ -1059,9 +1060,10 @@ function confirmBox(title, text, action, label = 'CONTINUE') {
     action();
   };
 }
-function replaceMap(m, code = '') {
+function replaceMap(m, code = '', previews) {
   const count = m.logic.reduce((a, g) => a + g.nodes.length, 0);
-  const run = () => install(m, code, 'Opened ' + (m.name || 'project') + ' · ' + count + ' nodes');
+  const run = () =>
+    install(m, code, 'Opened ' + (m.name || 'project') + ' · ' + count + ' nodes', null, previews);
   if (projects.active()) return projects.leave(run);
   if (dirty || undo.length || $('#saved').textContent === 'UNSAVED')
     confirmBox(
@@ -1078,15 +1080,21 @@ function replaceMap(m, code = '') {
 function importBox() {
   modal(
     'IMPORT PROJECT',
-    '<div class="stack"><button class="dropzone" id="browse">CHOOSE FILE OR DROP HERE</button><p>Redliner .txt, .rlw1 or Studio project .json. Imports are local. AI context is optional.</p><label class="micro" for="code">OR PASTE A WORKSHOP CODE</label><textarea id="code" rows="6" spellcheck="false" placeholder="RLW1:…"></textarea><div class="error"></div><button id="load" class="black">IMPORT</button></div>',
+    '<div class="stack"><button class="dropzone" id="browse">CHOOSE FILE OR DROP HERE</button><p>Redliner .txt, .rlw1 or Studio project .json. Imports are local.</p><label class="previewImport"><input id="previewImport" type="checkbox"><span><strong>Load Roblox previews with this project</strong><small>' +
+      (AssetCache.local
+        ? 'Send asset IDs directly to Roblox through this launcher.'
+        : 'Send asset IDs through RoProxy (third party) to Roblox.') +
+      ' You can also choose this later in Assets.</small></span></label><label class="micro" for="code">OR PASTE A WORKSHOP CODE</label><textarea id="code" rows="6" spellcheck="false" placeholder="RLW1:…"></textarea><div class="error"></div><button id="load" class="black">IMPORT</button></div>',
   );
+  $('#previewImport').checked = AssetCache.remembered();
   $('#browse').onclick = () => $('#file').click();
   $('#load').onclick = () => loadText($('#code').value);
 }
 async function loadText(text) {
   try {
+    const previews = $('#previewImport')?.checked;
     const { m, code } = await decode(text);
-    replaceMap(m, code);
+    replaceMap(m, code, previews);
   } catch (e) {
     const err = $('#dialog .error');
     if (err) err.textContent = e.message;

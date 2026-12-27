@@ -2,6 +2,7 @@
 // node workshop-ai.mjs                       OpenAI, hidden prompt or OPENAI_API_KEY
 // node workshop-ai.mjs openai gpt-5-mini     Select an OpenAI model
 // node workshop-ai.mjs ollama MODEL          Use an installed Ollama model
+import { assetRoutes } from './workshop-assets.mjs';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
@@ -82,6 +83,7 @@ export function makeBridge({ provider, model, key, token }) {
   if (!['openai', 'ollama'].includes(provider) || !model || !token || (provider === 'openai' && !key))
     throw Error('Missing provider settings.');
   let busy = false;
+  const preview = assetRoutes();
   const server = createServer(async (req, res) => {
     const local = address + ':' + server.address().port;
     const origin = req.headers.origin;
@@ -94,6 +96,7 @@ export function makeBridge({ provider, model, key, token }) {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (req.headers.host !== local) return send(403, { error: 'Invalid host' });
+    if (req.url === '/assets/thumbs') return preview(req, res, local);
     if (req.method === 'GET' && req.url === '/' && existsSync(editor)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(readFileSync(editor));
