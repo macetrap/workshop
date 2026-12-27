@@ -57,7 +57,9 @@ Click **AI**, select **ChatGPT** (OpenAI), **Claude** (Anthropic), **Gemini** (G
 
 This opt-in mode sends requests directly to the selected provider and uses API billing. There is no automatic fallback to another provider. Chat subscriptions do not supply an API key. The key is kept in this tab’s memory, cleared on disconnect or reload, and excluded from saved projects. Scripts or extensions with page access can read browser secrets. [OpenAI recommends keeping keys off the client](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety). For stronger isolation, use the companion under **More options**. Never put keys in a message. Prompts include recent conversation turns, the edit catalog and the current context. Select **Inspect** to see the project excerpt. Changing context clears conversation history.
 
-Ask a question or describe a change. Review a proposed batch before applying it. Changes to the map can make a previous proposal outdated. Ask for a fresh proposal if that happens.
+**Auto-accept edits** is off by default. Turn it on below the message box to apply validated batches from new messages in this chat. This works with the local ChatGPT launcher and all four API-key providers. Turn it off while waiting to keep the pending reply in review. Starting a new chat, changing context, opening a different project, disconnecting or reloading resets the switch.
+
+Removals, new project warnings, failed preview tests and edits that arrive while the editor is busy still require review. Stale or invalid proposals are rejected. Use **Undo** below the reply to reverse the latest automatically applied batch, or use the editor’s undo history. Pasted edits and external agent proposals still require manual approval.
 
 ## AI editing
 

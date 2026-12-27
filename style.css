@@ -2813,6 +2813,58 @@ body.running #corners .bar:first-child {
 .chatFoot {
   margin: 0 5px;
 }
+.chatAuto, .chatAutoResult {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #515b68;
+  font: 600 12px/1.3 RC;
+}
+.chatAuto {
+  cursor: pointer;
+  min-height: 24px;
+}
+#chatAutoAccept {
+  appearance: none;
+  margin: 0;
+  padding: 2px;
+  width: 27px;
+  height: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #838c99;
+  cursor: pointer;
+}
+#chatAutoAccept::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+#chatAutoAccept:checked {
+  background: #ffda00;
+}
+#chatAutoAccept:checked::before {
+  transform: translateX(11px);
+  background: #191d22;
+}
+#chatAutoAccept:checked + span {
+  color: #191d22;
+}
+.chatAutoResult {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #e3e6eb;
+  justify-content: space-between;
+}
+.chatAutoResult button {
+  margin: 0;
+  height: 25px;
+  padding: 0 9px;
+  font-size: 11px;
+}
 #workshopChat.sized .chatIntro {
   margin: auto 2px;
 }
