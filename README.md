@@ -39,6 +39,12 @@ Open **Build** and select a part. Use **+ Object** in the bottom toolbar to choo
 
 Red, green and blue represent the part’s local X, Y and Z axes. The center grip moves on the horizontal world plane. Orbit if a handle points straight at the camera. Without WebGL the editor offers a top view with horizontal controls and Y rotation. Numeric fields remain available.
 
+## Chat size and project access
+
+Drag the header to move chat. Drag an edge or corner to resize it. Double-click a resize handle to reset the dimensions. The bottom-right handle also supports arrow keys and Enter. The browser remembers the size locally.
+
+Choose **Entire project + tests** to send the project, including all graphs, UI, game data and project checks. This also allows preview results to be included in subsequent messages. Large projects may exceed the request limit. Choose a smaller scope if needed. **Selection only** can share a selected UI element, part or nodes. **Inspect** displays the next project context before you send.
+
 ## Floating AI chat
 
 Click **AI**, select **ChatGPT** (OpenAI), **Claude** (Anthropic), **Gemini** (Google AI Studio) or **DeepSeek**, then paste the matching API key in the password field and choose **Start Chat**. The first message checks the key. Use the model name next to Send to switch models or enter a custom model ID. Select a reasoning level where supported, then choose **Done**. Auto uses the provider default. Higher effort can take longer and cost more. Changing models preserves the conversation. **Load from API** requests the selected provider’s model list with your key and sends no project data. The list filters out common non-chat models. API access and JSON support vary by model. Use **Show presets** to return to the built-in list. Use **•••** to start a new conversation or disconnect. Choose **Disconnect** to clear the conversation and switch providers. Drag the header to move the chat, minimize with **−**, or hide with **×** and reopen with **AI**. Enter sends a message. Shift+Enter starts a new line. The local companion still opens its own panel when paired. Choose **AI Chat** there to use a separate browser key.
@@ -49,9 +55,15 @@ Ask a question or describe a change. Review a proposed batch before applying it.
 
 ## AI editing
 
-Click **AI → More options → Try sample edit** to review a launch pad with working node connections. Expand a change to inspect its data. **Apply** commits the batch in one undo step. A proposal can create and edit parts, build repeated structures, add variables, wire world or block graphs, and edit existing nodes. Removals require a separate check. The editor only accepts declarative JSON edits and never runs generated scripts.
+Click **AI → More options → Try sample edit** to review a launch pad with working node connections. Expand a change to inspect its data. **Apply** commits the batch in one undo step. The AI can create and edit HUD screens, buttons and other elements, wire events and actions, configure parts and transforms, manage variables and bounds, edit project and world settings, and change teams, roles, round flow, goals and systems. It uses typed operations with named references. Some Redliner details such as new role metadata and spawn assignments are inferred. Removals require a separate check. The editor only accepts declarative JSON edits and never runs generated scripts.
 
-For targeted edits, select a part and choose **Edit with AI**, or right-click selected nodes and choose **Edit selection with AI**. Check the context selector before sharing a prompt. The default shares an excerpt of the current graph and nearby parts, which can include node text and configuration. **Inspect prompt** shows the exact request. **No project data** sends the guide and your instructions alone. Do not include secrets.
+For targeted edits, select a part and choose **Edit with AI**, or right-click selected nodes and choose **Edit selection with AI**. Check the context selector before sharing a prompt. The default shares an excerpt of the graph, nearby parts, UI, variable values, project checks and common world and game settings. Select a UI element and choose **Ask AI about element** for targeted changes. **Inspect prompt** shows the exact request. **No project data** sends the guide and your instructions alone. Do not include secrets.
+
+### Testing proposals
+
+Ask chat to test a change or run a test without editing. The single-player preview runs on a separate project copy. It can trigger events, send key presses and clicks, advance timers, answer prompts, and check UI, variable, part and player state. A test is limited to 40 steps and 30 simulated seconds. Read the results and any warnings before applying. This does not connect to Roblox or verify multiplayer or unsupported effects. With **Entire project + tests**, the next chat turn can use the results. No extra model request is made automatically.
+
+The chat cannot run arbitrary generated code, operate browser dialogs, approve its own changes or directly publish maps.
 
 ### Use the local Windows launcher
 
@@ -75,7 +87,7 @@ OpenAI requests send the prompt to OpenAI and can incur API charges, including *
 
 - **Copy to any AI chat** copies the request, context and edit guide. Paste them into the chat, then bring its reply to **Paste JSON → Review edits**. No key is required by Studio.
 - **On-device browser AI** uses the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) where available. Your browser may need a model download.
-- **Connect → Enable agents** exposes `window.RedlinerStudio.read()`, `guide()` and `propose({summary, ops})` for this tab. Supported browsers also receive [WebMCP tools](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/agentic-javascript-tools) named `redliner_read`, `redliner_guide` and `redliner_propose`. They offer context, a catalog and proposals. The user applies changes. Disable access from Connect, reload, or open another project to end the session.
+- **Connect → Enable agents** exposes `window.RedlinerStudio.read()`, `guide()` and `propose({summary, ops})` for this tab. Supported browsers also receive [WebMCP tools](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/agentic-javascript-tools) named `redliner_read`, `redliner_guide` and `redliner_propose`. With **Entire project + tests**, agents also have `test({ops, tests})` and `redliner_test` for isolated preview checks. The user applies changes. Disable access from Connect, reload, or open another project to end the session.
 
 A short example for **Paste JSON** follows.
 

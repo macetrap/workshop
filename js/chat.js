@@ -44,7 +44,7 @@ const workshopChat = (() => {
  <div id="chatThread" role="log" aria-live="polite"></div>
  <div id="chatActivity" role="status" hidden></div>
  <div id="chatCompose">
- <div class="chatTools"><select id="chatScope" aria-label="Project information sent with each message"><option value="current">Current graph + nearby parts</option><option value="selection">Selection only</option><option value="none">No project data</option></select><button id="chatInspect">INSPECT</button></div>
+ <div class="chatTools"><select id="chatScope" aria-label="Project information sent with each message"><option value="current">Graph, parts, UI + settings</option><option value="full">Entire project + tests</option><option value="selection">Selection only</option><option value="none">No project data</option></select><button id="chatInspect">INSPECT</button></div>
  <form id="chatSendForm"><textarea id="chatMessage" aria-label="Message Workshop AI" rows="2" maxlength="8000" placeholder="Ask a question or describe an edit…" spellcheck="true"></textarea>
  <div class="chatActions"><button id="modelToggle" type="button" aria-label="Choose model and reasoning effort" aria-expanded="false" aria-controls="modelMenu"><img width="16" height="16" alt=""><strong></strong><span></span><i></i></button>
  <button class="yellow" id="chatSend"  type="submit" aria-label="Send message" title="Send (Enter)">↑</button></div></form>
@@ -349,6 +349,100 @@ const workshopChat = (() => {
     box.style.left = left + 'px';
     box.style.top = top + 'px';
   }
+  // Edge and corner grips work for mouse, pen and touch, including the left
+  // edge when the default position is already near the right of the viewport.
+  function resizeChat() {
+    let size = null;
+    try {
+      const stored = JSON.parse(localStorage.getItem('workshop-chat-size'));
+      if (Number.isFinite(stored?.w) && Number.isFinite(stored?.h)) size = stored;
+    } catch {}
+    function renderSize() {
+      if (size) {
+        box.style.setProperty('--chatWidth', clamp(size.w, 315, Math.max(315, innerWidth - 8)) + 'px');
+        box.style.setProperty('--chatHeight', clamp(size.h, 350, Math.max(350, innerHeight - 8)) + 'px');
+      } else {
+        box.style.removeProperty('--chatWidth');
+        box.style.removeProperty('--chatHeight');
+      }
+      box.classList.toggle('sized', !!size);
+      place();
+    }
+    function persist() {
+      try {
+        if (size) localStorage.setItem('workshop-chat-size', JSON.stringify(size));
+        else localStorage.removeItem('workshop-chat-size');
+      } catch {}
+    }
+    function adjust(dir, r, dx, dy) {
+      const west = dir.includes('w'),
+        north = dir.includes('n');
+      const w = clamp(
+        r.width + (west ? -dx : dir.includes('e') ? dx : 0),
+        Math.min(innerWidth - 8, 315),
+        innerWidth - 8,
+      );
+      const h = clamp(
+        r.height + (north ? -dy : dir.includes('s') ? dy : 0),
+        Math.min(innerHeight - 8, 350),
+        innerHeight - 8,
+      );
+      size = { w, h };
+      position = { x: west ? r.right - w : r.left, y: north ? r.bottom - h : r.top };
+      renderSize();
+    }
+    for (const dir of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+      const el = document.createElement('div');
+      el.className = 'chatResize ' + dir;
+      el.title = 'Drag to resize · Double-click to reset';
+      if (dir === 'se') {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', 'Resize chat with arrow keys. Enter resets size.');
+        el.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.ondblclick();
+            return;
+          }
+          if (!e.key.startsWith('Arrow')) return;
+          e.preventDefault();
+          adjust(
+            dir,
+            box.getBoundingClientRect(),
+            e.key === 'ArrowLeft' ? -20 : e.key === 'ArrowRight' ? 20 : 0,
+            e.key === 'ArrowUp' ? -20 : e.key === 'ArrowDown' ? 20 : 0,
+          );
+          persist();
+        };
+      }
+      let active;
+      el.onpointerdown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        active = { id: e.pointerId, x: e.clientX, y: e.clientY, rect: box.getBoundingClientRect() };
+        el.setPointerCapture(e.pointerId);
+      };
+      el.onpointermove = (e) => {
+        if (active?.id === e.pointerId) adjust(dir, active.rect, e.clientX - active.x, e.clientY - active.y);
+      };
+      el.onlostpointercapture = () => {
+        if (active) persist();
+        active = null;
+      };
+      el.ondblclick = () => {
+        size = null;
+        position = null;
+        renderSize();
+        persist();
+      };
+      box.append(el);
+    }
+    window.addEventListener('resize', renderSize);
+    renderSize();
+  }
+  resizeChat();
   function fold(small) {
     box.classList.toggle('folded', small);
     const el = $('#chatFold');
@@ -633,19 +727,28 @@ const workshopChat = (() => {
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/, ''),
     );
+    if (reply && Array.isArray(reply.tests) && reply.ops === undefined) reply.ops = [];
     if (!reply || typeof reply.summary !== 'string' || !Array.isArray(reply.ops))
       throw Error('Unexpected reply. Ask the model to reply using summary and ops.');
     return reply;
   }
-  function proposal(reply, el, turn, snapshot, graphId) {
+  async function proposal(reply, el, turn, snapshot, graphId, signal) {
     const current = generation;
     const btn = document.createElement('button');
+    let report;
     btn.className = 'yellow';
     el.append(btn);
     function state(label) {
       btn.disabled = true;
       btn.textContent = label;
-      turn.text = reply.summary + ' [' + label + ']';
+      turn.text =
+        reply.summary +
+        ' [' +
+        label +
+        ']' +
+        (report && scope.value === 'full'
+          ? '\nProposal test results: ' + previewSummary(report).slice(0, 1400)
+          : '');
     }
     function plan() {
       if (current !== generation || gi !== graphId || projectRevision !== snapshot)
@@ -654,9 +757,27 @@ const workshopChat = (() => {
     }
     try {
       const result = plan();
+      if (result.tests?.length) {
+        btn.disabled = true;
+        btn.textContent = 'TESTING…';
+        report = await previewTests(result, signal);
+        if (signal.aborted || current !== generation || !btn.isConnected) {
+          btn.remove();
+          return;
+        }
+        plan();
+        const output = previewSummary(report);
+        bubble(report.failed ? 'problem' : 'note', output);
+        if (scope.value === 'full') turn.text += '\nLocal test results (data): ' + output.slice(0, 1400);
+        if (!result.changes.length) {
+          btn.remove();
+          return;
+        }
+        btn.disabled = false;
+      }
       btn.textContent =
         'REVIEW ' + result.changes.length + (result.changes.length === 1 ? ' EDIT' : ' EDITS') + ' →';
-      turn.text = reply.summary + ' [Pending review] ' + JSON.stringify(reply.ops).slice(0, 2800);
+      turn.text += ' [Pending review] ' + JSON.stringify(reply.ops).slice(0, 2800);
     } catch (e) {
       btn.remove();
       turn.text += ' [Not applied. ' + e.message + '] ' + JSON.stringify(reply.ops).slice(0, 2800);
@@ -667,6 +788,7 @@ const workshopChat = (() => {
       if (build.drag || drag || sim) return toast('End the drag or stop the preview first.');
       try {
         const ready = plan();
+        ready.report = report;
         assistant.chatReview(reply, ready, (applied) => {
           if (current !== generation) return;
           state(applied ? 'Applied' : 'Discarded');
@@ -711,7 +833,8 @@ const workshopChat = (() => {
       const answer = bubble('answer', reply.summary || 'Proposed changes');
       const turn = { role: 'assistant', text: reply.summary };
       turns.push({ role: 'user', text }, turn);
-      if (reply.ops.length) proposal(reply, answer, turn, snapshot, graphId);
+      if (reply.ops.length || reply.tests?.length)
+        await proposal(reply, answer, turn, snapshot, graphId, ctl.signal);
       if (box.hidden || box.classList.contains('folded')) $('#ai').classList.add('chatUnread');
     } catch (e) {
       if (request !== ctl) return;

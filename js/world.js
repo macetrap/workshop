@@ -438,7 +438,7 @@ function paintHud() {
       fontWeight: e.bold ? 700 : 400,
       opacity: e.shown === false ? 0.35 : 1,
     });
-    el.textContent = e.text ?? upper(e.piece || e.name);
+    el.textContent = e.text ?? (e.t === 'panel' ? '' : upper(e.piece || e.name));
     if (e.t === 'bar') {
       el.style.background =
         'linear-gradient(90deg,#' + color(e.fill, 'ffd500') + ' 65%,#' + color(e.bg, '191c20') + ' 65%)';
@@ -557,6 +557,11 @@ function uiPanel() {
         uiPanel();
       };
       right.append(del);
+      const ask = document.createElement('button');
+      ask.className = 'paper';
+      ask.textContent = 'ASK AI ABOUT ELEMENT';
+      ask.onclick = () => assistant.editSelection();
+      right.append(ask);
     } else {
       propBox(right, s, 'name', 'Name', 'HUD', uiPanel);
       propBox(right, s, 'start', 'At start', true);

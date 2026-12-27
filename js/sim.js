@@ -36,7 +36,12 @@ function calculate(a, op, b) {
 const chooseInt = (a, b) =>
   Math.floor(Math.random() * (Math.abs(Math.floor(a) - Math.floor(b)) + 1)) + Math.floor(Math.min(a, b));
 class Preview {
-  constructor(m) {
+  active() {
+    return this.testing ? !this.finished : sim === this;
+  }
+  constructor(m, testing = false) {
+    this.testing = testing;
+    this.totalSteps = 0;
     this.m = clone(m);
     this.time = 0;
     this.steps = 0;
@@ -90,7 +95,7 @@ class Preview {
     });
   }
   log(text, warn = false) {
-    if (sim !== this) return;
+    if (!this.active()) return;
     const el = document.createElement('div');
     el.className = warn ? 'warning' : '';
     el.innerHTML = '<b>' + this.time.toFixed(2) + '  </b>' + esc(short(text, 250));
@@ -107,12 +112,13 @@ class Preview {
   }
   show(text) {
     this.log('“' + text + '”');
+    if (this.testing) return;
     $('#message').textContent = text;
     $('#message').hidden = false;
     this.hideAt = this.time + 2.4;
   }
   monitor() {
-    if (sim !== this) return;
+    if (this.testing || !this.active()) return;
     $('#monitor').textContent =
       Object.entries(this.vars)
         .map(([a, b]) => a + ' = ' + short(b, 50))
@@ -130,10 +136,10 @@ class Preview {
     );
   }
   tick() {
-    if (sim !== this || this.paused) return;
+    if (!this.active() || this.paused) return;
     this.time += 0.025;
     this.steps = 0;
-    if (this.time >= this.hideAt) $('#message').hidden = true;
+    if (!this.testing && this.time >= this.hideAt) $('#message').hidden = true;
     const due = this.timers.filter((x) => x.at <= this.time + 1e-8);
     this.timers = this.timers.filter((x) => x.at > this.time + 1e-8);
     for (const task of due) task.resolve();
@@ -181,11 +187,12 @@ class Preview {
   begin() {
     this.log('Run started · single player');
     for (const e of this.events) if (e.n.t === 'ev.every') e.next = Math.max(0.1, Number(e.n.c.seconds) || 1);
-    this.timer = setInterval(() => this.tick(), 25);
+    if (!this.testing) this.timer = setInterval(() => this.tick(), 25);
     this.emit('ev.start');
     this.monitor();
   }
   stop() {
+    this.finished = true;
     clearInterval(this.timer);
     this.timers = [];
     this.questions = [];
@@ -216,7 +223,7 @@ class Preview {
   }
   async next(n, ctx, p = 'then') {
     for (const child of this.connections.get(n)?.get(p) || []) {
-      if (ctx.returned || sim !== this) return;
+      if (ctx.returned || !this.active()) return;
       await this.run(child, ctx);
     }
   }
@@ -407,7 +414,7 @@ class Preview {
   async prompt(t, c, ctx) {
     return new Promise((resolve) => {
       this.questions.push({ t, c, ctx, resolve });
-      if (this.questions.length === 1) this.ask();
+      if (!this.testing && this.questions.length === 1) this.ask();
     });
   }
   ask() {
@@ -439,17 +446,17 @@ class Preview {
     }
   }
   async run(n, ctx) {
-    if (sim !== this || ctx.returned) return;
+    if (!this.active() || ctx.returned) return;
     if (this.paused) await this.wait(0.001);
-    if (sim !== this) return;
-    if (++this.steps > 1200) {
+    if (!this.active()) return;
+    if (++this.steps > 1200 || (this.testing && ++this.totalSteps > 12000)) {
       this.paused = true;
-      $('#pause').textContent = 'RESUME';
+      if (!this.testing) $('#pause').textContent = 'RESUME';
       throw Error('Too many steps without a delay. Add WAIT.');
     }
     const t = n.t,
       c = Object.fromEntries(Object.entries(n.c).map(([k, v]) => [k, this.value(v, ctx)]));
-    const el = ctx.index === gi && boxes.get(n.id)?.el;
+    const el = !this.testing && ctx.index === gi && boxes.get(n.id)?.el;
     if (el && !ctx.quiet) {
       el.classList.add('pulse');
       clearTimeout(el.glow);
@@ -531,7 +538,7 @@ class Preview {
               : Infinity;
         const prior = [ctx.loop, ctx.each];
         let burst = 0;
-        for (let i = 0; i < total && sim === this && !ctx.returned; i++) {
+        for (let i = 0; i < total && this.active() && !ctx.returned; i++) {
           const before = this.time;
           ctx.quiet = burst > 0;
           ctx.loop = t === 'fl.for' ? Number(c.from) + i * Number(c.step) : i + 1;
@@ -780,7 +787,7 @@ class Preview {
           );
         } else this.warn('Trace only · ' + spec(t).title);
     }
-    if (sim !== this) return;
+    if (!this.active()) return;
     if (yes !== undefined) port = yes ? 'yes' : 'no';
     if (port !== 'then' && !ctx.quiet) this.log('→ ' + upper(port));
     await this.next(n, ctx, port);

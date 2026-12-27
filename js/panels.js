@@ -484,35 +484,7 @@ function variables(add = false) {
     '<button id="clean">CLEAN UP</button><button class="black" id="newvar">+ ADD</button>',
   );
   $('#newvar').onclick = () => variables(true);
-  function references(name, rename) {
-    let count = 0;
-    function visit(o, t) {
-      if (!o || typeof o !== 'object') return;
-      for (const [k, v] of Object.entries(o)) {
-        if (typeof v === 'object') visit(v, t);
-        else if (typeof v === 'string') {
-          if (
-            ((k === 'n' && (o.k === 'var' || (o.k === 'count' && o.w === 'var'))) ||
-              (isVar(t, k) && !isExpr(o)) ||
-              k === 'v' ||
-              k === 'var' ||
-              (isExpr(o) && ['a', 'b', 'name'].includes(k))) &&
-            v === name
-          ) {
-            count++;
-            if (rename) o[k] = rename;
-          } else if (v.includes('{' + name + '}')) {
-            count++;
-            if (rename) o[k] = v.replaceAll('{' + name + '}', '{' + rename + '}');
-          }
-        }
-      }
-    }
-    for (const g of map.logic) for (const n of g.nodes) visit(n.c, n.t);
-    visit(map.hud, 'hud');
-    visit(map.game, 'game');
-    return count;
-  }
+  const references = (name, rename) => variableReferences(map, name, rename);
   $('#clean').onclick = () => {
     const unused = vars.filter((v) => !references(v.name));
     if (!unused.length) return toast('No unused variables found.');
@@ -1194,4 +1166,34 @@ async function exportBox() {
       $('#flatten').hidden = true;
       prepare(m);
     };
+}
+
+function variableReferences(m, name, rename) {
+  let count = 0;
+  function visit(o, t) {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === 'object') visit(v, t);
+      else if (typeof v === 'string') {
+        if (
+          ((k === 'n' && (o.k === 'var' || (o.k === 'count' && o.w === 'var'))) ||
+            (isVar(t, k) && !isExpr(o)) ||
+            k === 'v' ||
+            k === 'var' ||
+            (isExpr(o) && ['a', 'b', 'name'].includes(k))) &&
+          v === name
+        ) {
+          count++;
+          if (rename) o[k] = rename;
+        } else if (v.includes('{' + name + '}')) {
+          count++;
+          if (rename) o[k] = v.replaceAll('{' + name + '}', '{' + rename + '}');
+        }
+      }
+    }
+  }
+  for (const g of m.logic) for (const n of g.nodes) visit(n.c, n.t);
+  visit(m.hud, 'hud');
+  visit(m.game, 'game');
+  return count;
 }

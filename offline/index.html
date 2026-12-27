@@ -2714,6 +2714,114 @@ body.running #corners .bar:first-child {
   margin: 0 0 10px;
 }
 
+#workshopChat.sized:not(.folded) {
+  width: min(var(--chatWidth), calc(100vw - 8px));
+  height: min(var(--chatHeight), calc(100dvh - 8px));
+}
+#workshopChat.sized #chatBody {
+  height: auto;
+  flex: 1;
+}
+#workshopChat.sized #chatKeyPage,
+#workshopChat.sized #planPage {
+  flex: 1;
+  min-height: 0;
+}
+.chatResize {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+  user-select: none;
+}
+.folded .chatResize {
+  display: none;
+}
+.chatResize.n,
+.chatResize.s {
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.chatResize.w,
+.chatResize.e {
+  top: 14px;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+.chatResize.n,
+.chatResize.nw,
+.chatResize.ne {
+  top: 0;
+}
+.chatResize.s,
+.chatResize.sw,
+.chatResize.se {
+  bottom: 0;
+}
+.chatResize.w,
+.chatResize.sw,
+.chatResize.nw {
+  left: 0;
+}
+.chatResize.e,
+.chatResize.ne,
+.chatResize.se {
+  right: 0;
+}
+.chatResize.se,
+.chatResize.nw,
+.chatResize.ne,
+.chatResize.sw {
+  width: 17px;
+  height: 17px;
+  cursor: nwse-resize;
+}
+.chatResize.ne,
+.chatResize.sw {
+  cursor: nesw-resize;
+}
+.chatResize.se,
+.chatResize.sw {
+  background: linear-gradient(
+    135deg,
+    transparent 0 45%,
+    #929ba8 46% 51%,
+    transparent 52% 60%,
+    #929ba8 61% 67%,
+    transparent 68%
+  );
+}
+.chatResize.sw {
+  transform: scaleX(-1);
+}
+.chatFoot {
+  margin: 0 5px;
+}
+#workshopChat.sized .chatIntro {
+  margin: auto 2px;
+}
+#workshopChat.sized #modelMenu {
+  max-width: 450px;
+}
+.aiTestReport {
+  margin: 8px 0 10px;
+  background: #ecf7f1;
+  color: #205744;
+  font: 500 13px/1.5 RC;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 175px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 7px;
+}
+.aiTestReport.failed {
+  background: #fff0ef;
+  color: #9e2534;
+}
+
 </style>
 </head>
 <body>
@@ -11756,35 +11864,7 @@ function variables(add = false) {
     '<button id="clean">CLEAN UP</button><button class="black" id="newvar">+ ADD</button>',
   );
   $('#newvar').onclick = () => variables(true);
-  function references(name, rename) {
-    let count = 0;
-    function visit(o, t) {
-      if (!o || typeof o !== 'object') return;
-      for (const [k, v] of Object.entries(o)) {
-        if (typeof v === 'object') visit(v, t);
-        else if (typeof v === 'string') {
-          if (
-            ((k === 'n' && (o.k === 'var' || (o.k === 'count' && o.w === 'var'))) ||
-              (isVar(t, k) && !isExpr(o)) ||
-              k === 'v' ||
-              k === 'var' ||
-              (isExpr(o) && ['a', 'b', 'name'].includes(k))) &&
-            v === name
-          ) {
-            count++;
-            if (rename) o[k] = rename;
-          } else if (v.includes('{' + name + '}')) {
-            count++;
-            if (rename) o[k] = v.replaceAll('{' + name + '}', '{' + rename + '}');
-          }
-        }
-      }
-    }
-    for (const g of map.logic) for (const n of g.nodes) visit(n.c, n.t);
-    visit(map.hud, 'hud');
-    visit(map.game, 'game');
-    return count;
-  }
+  const references = (name, rename) => variableReferences(map, name, rename);
   $('#clean').onclick = () => {
     const unused = vars.filter((v) => !references(v.name));
     if (!unused.length) return toast('No unused variables found.');
@@ -12468,6 +12548,36 @@ async function exportBox() {
     };
 }
 
+function variableReferences(m, name, rename) {
+  let count = 0;
+  function visit(o, t) {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === 'object') visit(v, t);
+      else if (typeof v === 'string') {
+        if (
+          ((k === 'n' && (o.k === 'var' || (o.k === 'count' && o.w === 'var'))) ||
+            (isVar(t, k) && !isExpr(o)) ||
+            k === 'v' ||
+            k === 'var' ||
+            (isExpr(o) && ['a', 'b', 'name'].includes(k))) &&
+          v === name
+        ) {
+          count++;
+          if (rename) o[k] = rename;
+        } else if (v.includes('{' + name + '}')) {
+          count++;
+          if (rename) o[k] = v.replaceAll('{' + name + '}', '{' + rename + '}');
+        }
+      }
+    }
+  }
+  for (const g of m.logic) for (const n of g.nodes) visit(n.c, n.t);
+  visit(m.hud, 'hud');
+  visit(m.game, 'game');
+  return count;
+}
+
 </script>
 <script>
 'use strict';
@@ -12910,7 +13020,7 @@ function paintHud() {
       fontWeight: e.bold ? 700 : 400,
       opacity: e.shown === false ? 0.35 : 1,
     });
-    el.textContent = e.text ?? upper(e.piece || e.name);
+    el.textContent = e.text ?? (e.t === 'panel' ? '' : upper(e.piece || e.name));
     if (e.t === 'bar') {
       el.style.background =
         'linear-gradient(90deg,#' + color(e.fill, 'ffd500') + ' 65%,#' + color(e.bg, '191c20') + ' 65%)';
@@ -13029,6 +13139,11 @@ function uiPanel() {
         uiPanel();
       };
       right.append(del);
+      const ask = document.createElement('button');
+      ask.className = 'paper';
+      ask.textContent = 'ASK AI ABOUT ELEMENT';
+      ask.onclick = () => assistant.editSelection();
+      right.append(ask);
     } else {
       propBox(right, s, 'name', 'Name', 'HUD', uiPanel);
       propBox(right, s, 'start', 'At start', true);
@@ -13966,7 +14081,12 @@ function calculate(a, op, b) {
 const chooseInt = (a, b) =>
   Math.floor(Math.random() * (Math.abs(Math.floor(a) - Math.floor(b)) + 1)) + Math.floor(Math.min(a, b));
 class Preview {
-  constructor(m) {
+  active() {
+    return this.testing ? !this.finished : sim === this;
+  }
+  constructor(m, testing = false) {
+    this.testing = testing;
+    this.totalSteps = 0;
     this.m = clone(m);
     this.time = 0;
     this.steps = 0;
@@ -14020,7 +14140,7 @@ class Preview {
     });
   }
   log(text, warn = false) {
-    if (sim !== this) return;
+    if (!this.active()) return;
     const el = document.createElement('div');
     el.className = warn ? 'warning' : '';
     el.innerHTML = '<b>' + this.time.toFixed(2) + '  </b>' + esc(short(text, 250));
@@ -14037,12 +14157,13 @@ class Preview {
   }
   show(text) {
     this.log('“' + text + '”');
+    if (this.testing) return;
     $('#message').textContent = text;
     $('#message').hidden = false;
     this.hideAt = this.time + 2.4;
   }
   monitor() {
-    if (sim !== this) return;
+    if (this.testing || !this.active()) return;
     $('#monitor').textContent =
       Object.entries(this.vars)
         .map(([a, b]) => a + ' = ' + short(b, 50))
@@ -14060,10 +14181,10 @@ class Preview {
     );
   }
   tick() {
-    if (sim !== this || this.paused) return;
+    if (!this.active() || this.paused) return;
     this.time += 0.025;
     this.steps = 0;
-    if (this.time >= this.hideAt) $('#message').hidden = true;
+    if (!this.testing && this.time >= this.hideAt) $('#message').hidden = true;
     const due = this.timers.filter((x) => x.at <= this.time + 1e-8);
     this.timers = this.timers.filter((x) => x.at > this.time + 1e-8);
     for (const task of due) task.resolve();
@@ -14111,11 +14232,12 @@ class Preview {
   begin() {
     this.log('Run started · single player');
     for (const e of this.events) if (e.n.t === 'ev.every') e.next = Math.max(0.1, Number(e.n.c.seconds) || 1);
-    this.timer = setInterval(() => this.tick(), 25);
+    if (!this.testing) this.timer = setInterval(() => this.tick(), 25);
     this.emit('ev.start');
     this.monitor();
   }
   stop() {
+    this.finished = true;
     clearInterval(this.timer);
     this.timers = [];
     this.questions = [];
@@ -14146,7 +14268,7 @@ class Preview {
   }
   async next(n, ctx, p = 'then') {
     for (const child of this.connections.get(n)?.get(p) || []) {
-      if (ctx.returned || sim !== this) return;
+      if (ctx.returned || !this.active()) return;
       await this.run(child, ctx);
     }
   }
@@ -14337,7 +14459,7 @@ class Preview {
   async prompt(t, c, ctx) {
     return new Promise((resolve) => {
       this.questions.push({ t, c, ctx, resolve });
-      if (this.questions.length === 1) this.ask();
+      if (!this.testing && this.questions.length === 1) this.ask();
     });
   }
   ask() {
@@ -14369,17 +14491,17 @@ class Preview {
     }
   }
   async run(n, ctx) {
-    if (sim !== this || ctx.returned) return;
+    if (!this.active() || ctx.returned) return;
     if (this.paused) await this.wait(0.001);
-    if (sim !== this) return;
-    if (++this.steps > 1200) {
+    if (!this.active()) return;
+    if (++this.steps > 1200 || (this.testing && ++this.totalSteps > 12000)) {
       this.paused = true;
-      $('#pause').textContent = 'RESUME';
+      if (!this.testing) $('#pause').textContent = 'RESUME';
       throw Error('Too many steps without a delay. Add WAIT.');
     }
     const t = n.t,
       c = Object.fromEntries(Object.entries(n.c).map(([k, v]) => [k, this.value(v, ctx)]));
-    const el = ctx.index === gi && boxes.get(n.id)?.el;
+    const el = !this.testing && ctx.index === gi && boxes.get(n.id)?.el;
     if (el && !ctx.quiet) {
       el.classList.add('pulse');
       clearTimeout(el.glow);
@@ -14461,7 +14583,7 @@ class Preview {
               : Infinity;
         const prior = [ctx.loop, ctx.each];
         let burst = 0;
-        for (let i = 0; i < total && sim === this && !ctx.returned; i++) {
+        for (let i = 0; i < total && this.active() && !ctx.returned; i++) {
           const before = this.time;
           ctx.quiet = burst > 0;
           ctx.loop = t === 'fl.for' ? Number(c.from) + i * Number(c.step) : i + 1;
@@ -14710,7 +14832,7 @@ class Preview {
           );
         } else this.warn('Trace only · ' + spec(t).title);
     }
-    if (sim !== this) return;
+    if (!this.active()) return;
     if (yes !== undefined) port = yes ? 'yes' : 'no';
     if (port !== 'then' && !ctx.quiet) this.log('→ ' + upper(port));
     await this.next(n, ctx, port);
@@ -14802,6 +14924,508 @@ function stopRun() {
 </script>
 <script>
 'use strict';
+// Typed patches preserve imported fields that the suggestion didn't mention.
+const projectFields = {
+  editProject: 'name',
+  editGame: 'config',
+  editRound: 'config',
+  editSystems: 'config',
+  editWorld: 'config',
+  addTeam: 'ref name color gun melee spawns config',
+  editTeam: 'id name color gun melee spawns config',
+  deleteTeam: 'id',
+  addRole: 'ref name config',
+  editRole: 'id name config',
+  deleteRole: 'id',
+};
+function projectTransaction(m, { check, number, name, bind, record, part, obj, variable }) {
+  const refs = { team: new Map(), role: new Map() };
+  const game = () => (m.game ??= clone(BASE.game));
+  const teamDefaults = { name: 'Team', spawns: [], gun: 'any', melee: 'any', color: '17a35a' };
+  function member(kind, key) {
+    const item = game()[kind + 's']?.find((x) => x.id === (refs[kind].get(key) ?? key));
+    check(item, 'Unknown ' + kind + ' ' + key + '. Create it first.');
+    return item;
+  }
+  function patch(dst, defaults, values, where) {
+    check(obj(values), 'Supply a config object for ' + where + '.');
+    for (let [k, value] of Object.entries(values)) {
+      check(
+        !['id', 'teams', 'roles', 'role_seq', 'team_seq', 'gun_seq'].includes(k),
+        'Use separate operations to edit IDs and lists.',
+      );
+      const ref = Object.hasOwn(defaults, k) ? defaults[k] : Object.hasOwn(dst, k) ? dst[k] : undefined;
+      check(ref !== undefined && value !== null, 'Unknown or missing ' + where + ' field ' + k + '.');
+      if (k === 'spawns') {
+        check(Array.isArray(value), 'spawns needs a list of spawn part IDs or refs.');
+        value = value.map((id) => {
+          const r = part(id);
+          check(r.t === 'spawn', 'Choose a spawn part.');
+          return r.id;
+        });
+        check(new Set(value).size === value.length, 'Duplicate spawn.');
+      } else if (k === 'role' && where.endsWith('goal')) value = member(k, value).id;
+      else if (obj(ref)) {
+        if (!obj(dst[k])) dst[k] = clone(ref);
+        patch(dst[k], ref, value, where + '.' + k);
+        continue;
+      } else if (Array.isArray(ref)) {
+        check(Array.isArray(value) && value.every(obj), k + ' must be a list of records.');
+      } else {
+        check(typeof ref === typeof value, 'Check the type of ' + where + '.' + k + '.');
+        if (typeof value === 'number') {
+          number(
+            value,
+            k,
+            [
+              'health',
+              'gravity',
+              'damage',
+              'lives',
+              'min',
+              'lobby',
+              'results',
+              'length',
+              'respawn_time',
+            ].includes(k)
+              ? 0
+              : -1000000,
+          );
+        }
+        if (k === 'name') name(value);
+        if (k === 'var') check(!value || variable(value), 'Create variable ' + value + ' first.');
+        if (['color', 'fc', 'amb', 'atc', 'oamb'].includes(k)) {
+          check(/^#?[\da-f]{6}$/i.test(value), 'Use six hex digits for ' + k + '.');
+          value = value.replace('#', '');
+        }
+        if (k === 'gun' && typeof ref === 'string')
+          check(['any', 'off', ...weapons, ref].includes(value), 'Unknown gun.');
+        if (k === 'melee' && typeof ref === 'string')
+          check(['any', 'off', ...melees, ref].includes(value), 'Unknown melee.');
+      }
+      dst[k] = value;
+    }
+  }
+  function edit(o) {
+    if (o.op === 'editProject') {
+      const before = m.name;
+      m.name = name(o.name);
+      if (before !== m.name) record('Projects', 'Rename project', { before, after: m.name });
+      return;
+    }
+    if (/(Team|Role)$/.test(o.op)) {
+      const kind = o.op.endsWith('Team') ? 'team' : 'role';
+      const list = (game()[kind + 's'] ??= []),
+        seq = kind + '_seq',
+        add = o.op.startsWith('add');
+      const defaults = kind === 'team' ? teamDefaults : { name: 'Role' };
+      const item = add
+        ? { ...clone(defaults), id: Math.max(nextId(list, 1), Number(game()[seq] || 0) + 1) }
+        : member(kind, o.id);
+      const area = kind === 'team' ? 'Teams' : 'Roles';
+      check(Number.isSafeInteger(item.id), 'Invalid ' + kind + ' counter.');
+      if (o.op.startsWith('delete')) {
+        check(
+          !m.logic.some((g) => g.nodes.some((n) => n.c?.[kind] === item.id)) &&
+            !(kind === 'role' && game().round?.goal?.role === item.id && game().round.goal.kind === 'role'),
+          'Remove references before deleting this ' + kind + '.',
+        );
+        list.splice(list.indexOf(item), 1);
+        record(area, 'Remove ' + kind + ' · ' + item.name, item, true);
+        return;
+      }
+      const { op, id, ref, config = {}, ...props } = o,
+        before = clone(item);
+      check(obj(config), 'Use a config object.');
+      if (add) check(props.name || config.name, 'Supply a ' + kind + ' name.');
+      patch(item, defaults, { ...config, ...props }, kind);
+      check(!list.some((x) => x !== item && x.name === item.name), 'Duplicate ' + kind + ' name.');
+      if (add) {
+        bind(ref, item.id, refs[kind]);
+        game()[seq] = item.id;
+        list.push(item);
+      }
+      if (add || !same(item, before))
+        record(
+          area,
+          (add ? 'Add ' : 'Edit ') + kind + ' · ' + item.name,
+          add ? item : { before, after: item },
+        );
+      return;
+    }
+    const world = o.op === 'editWorld',
+      key = o.op === 'editRound' ? 'round' : o.op === 'editSystems' ? 'sys' : null;
+    const initializing = world ? !m.world : !m.game || (key && !m.game[key]);
+    const target = world
+      ? (m.world ??= clone(BASE.world))
+      : key
+        ? (game()[key] ??= clone(BASE.game[key]))
+        : game();
+    const before = clone(target),
+      where = world ? 'world' : key || 'game';
+    patch(target, world ? BASE.world : key ? BASE.game[key] : BASE.game, o.config, where);
+    if (initializing || !same(target, before))
+      record('Settings', (initializing ? 'Initialize ' : 'Edit ') + where + ' settings', {
+        before: initializing ? null : before,
+        after: target,
+      });
+  }
+  return { edit, member };
+}
+
+</script>
+<script>
+'use strict';
+// Run the normal single-player simulator on a private proposal. Each turn yields
+// so asynchronous node chains finish before the next simulated tick.
+async function previewTests(plan, signal) {
+  const run = new Preview(plan.m, true),
+    results = [],
+    logs = [],
+    start = performance.now();
+  let ticks = 0,
+    failed = 0,
+    assertions = 0;
+  const channel = new MessageChannel();
+  const flush = () =>
+    new Promise((resolve) => {
+      channel.port1.onmessage = () => resolve();
+      channel.port2.postMessage(0);
+    });
+  const guard = () => {
+    if (signal?.aborted) throw Error('Test cancelled.');
+    if (run.paused || performance.now() - start > 4000 || run.totalSteps > 12000)
+      throw Error('Test stopped at the preview limit.');
+  };
+  const requireValue = (test, msg) => {
+    if (!test) throw Error(msg);
+  };
+  function read(value, t, label) {
+    requireValue(value !== undefined, 'Unknown ' + label);
+    if (t.equals !== undefined) {
+      assertions++;
+      if (!same(value, t.equals)) {
+        failed++;
+        results.push(
+          'FAIL · ' +
+            label +
+            ' expected ' +
+            short(JSON.stringify(t.equals), 80) +
+            ' and got ' +
+            short(JSON.stringify(value), 80),
+        );
+        return;
+      }
+    }
+    results.push(
+      (t.equals !== undefined ? 'PASS · ' : '') + label + ' = ' + short(JSON.stringify(value), 100),
+    );
+  }
+  function field(obj, t, label) {
+    requireValue(
+      obj && typeof t.field === 'string' && Object.hasOwn(obj, t.field),
+      'Missing field on ' + label,
+    );
+    read(obj[t.field], t, label + '.' + t.field);
+  }
+  run.log = (text) => {
+    if (logs.length === 35) logs.shift();
+    logs.push(short(text, 105));
+  };
+  try {
+    run.begin();
+    await flush();
+    for (const t of plan.tests) {
+      guard();
+      switch (t.action) {
+        case 'start':
+          break; // ON PLAY already fired once at startup.
+        case 'key':
+          requireValue(
+            typeof t.key === 'string' && ['press', 'release', 'tap', undefined].includes(t.phase),
+            'Check key and phase.',
+          );
+          run.press(t.key, t.phase !== 'release');
+          if (!t.phase || t.phase === 'tap') {
+            await flush();
+            run.press(t.key, false);
+          }
+          break;
+        case 'trigger': {
+          const ev = run.events.find((e) => e.index === t.graph && e.n.id === t.id);
+          requireValue(ev, 'Event not found.');
+          run.fire(ev);
+          break;
+        }
+        case 'touch':
+          run.emit('ev.touch', (c) => c.target?.k === 'block' && c.target.id === t.id, { hit: t.id });
+          for (const e of run.events)
+            if (
+              e.n.t === 'ev.touch' &&
+              e.n.c.target?.k === 'this' &&
+              run.m.logic[e.index].owner.k === 'block' &&
+              run.m.logic[e.index].owner.id === t.id
+            )
+              run.fire(e, { hit: t.id });
+          break;
+        case 'click':
+        case 'element': {
+          const screen = run.m.hud?.screens?.find((s) => s.id === t.target.s),
+            el = screen?.els.find((e) => e.id === t.target.e);
+          requireValue(el, 'Element not found.');
+          if (t.action === 'element') field(el, t, el.name);
+          else {
+            requireValue(screen.start && el.shown !== false && el.shown !== 0, 'Button is hidden.');
+            run.emit('ev.click', (c) => c.target?.s === screen.id && c.target?.e === el.id);
+          }
+          break;
+        }
+        case 'screen':
+          read(
+            run.m.hud?.screens?.find((s) => s.id === t.screen)?.start,
+            t,
+            'Screen #' + t.screen + ' visible',
+          );
+          break;
+        case 'variable':
+          requireValue(Object.hasOwn(run.vars, t.name), 'Unknown variable.');
+          read(run.vars[t.name], t, t.name);
+          break;
+        case 'player':
+          field(run.player, t, 'Player');
+          break;
+        case 'part':
+          field(run.blocks.get(t.id), t, 'Part #' + t.id);
+          break;
+        case 'answer': {
+          const q = run.questions.shift();
+          requireValue(q && typeof t.value === 'string', 'No pending question or answer.');
+          q.resolve(t.value);
+          break;
+        }
+        case 'wait': {
+          requireValue(
+            Number.isFinite(t.seconds) && t.seconds >= 0 && t.seconds <= 30,
+            'Use a wait between 0 and 30 seconds.',
+          );
+          const count = Math.ceil(t.seconds * 40);
+          requireValue((ticks += count) <= 1200, 'Tests allow 30 simulated seconds.');
+          for (let n = 0; n < count; n++) {
+            guard();
+            run.tick();
+            await flush();
+          }
+          break;
+        }
+        default:
+          throw Error('Unknown preview action.');
+      }
+      await flush();
+      guard();
+    }
+    if (run.questions.length) run.warn('Waiting for a prompt answer.');
+    if (run.timers.length) run.warn('There are pending timers.');
+  } catch (e) {
+    failed++;
+    results.push('Stopped · ' + e.message);
+  } finally {
+    run.stop();
+    channel.port1.close();
+    channel.port2.close();
+  }
+  return { failed, assertions, results, warnings: [...run.warnings].slice(0, 12), trace: logs };
+}
+function previewSummary(report) {
+  const title = report.failed
+    ? 'Preview · ' + report.failed + ' failed or stopped'
+    : report.assertions
+      ? 'Preview · ' + report.assertions + ' checks passed'
+      : 'Preview · simulated';
+  return [
+    title,
+    ...report.results,
+    ...report.warnings.map((w) => 'Warning · ' + w),
+    ...(report.trace.length ? ['Recent events · ' + report.trace.slice(-6).join(' → ')] : []),
+  ]
+    .join('\n')
+    .slice(0, 3500);
+}
+
+</script>
+<script>
+'use strict';
+// HUD transactions use the same captured templates as the manual UI tab.
+const hudFields = {
+  addScreen: 'ref name start',
+  editScreen: 'id name start',
+  deleteScreen: 'id',
+  addElement:
+    'screen ref type name text x y w h shown size color bg bg_t corner rot bold fill max img config',
+  editElement: 'screen id name text x y w h shown size color bg bg_t corner rot bold fill max img config',
+  deleteElement: 'screen id',
+};
+function hudTransaction(m, { check, number, name, bind, record }) {
+  const screens = new Map(),
+    elements = new Map();
+  let focus = null;
+  const getScreens = () => m.hud?.screens || [];
+  function id() {
+    const h = m.hud;
+    const n = Math.max(Number(h.next) || 16, nextId(getScreens().flatMap((s) => [s, ...s.els])));
+    check(Number.isSafeInteger(n + 16), 'Invalid HUD ID counter.');
+    h.next = n + 16;
+    return n;
+  }
+  function screen(key) {
+    const s = getScreens().find((s) => s.id === (screens.get(key) ?? key));
+    check(s, 'Screen ' + key + ' not found. Add it first.');
+    return s;
+  }
+  function target(key) {
+    if (typeof key === 'string' || Number.isSafeInteger(key)) key = { e: key };
+    const ref = elements.get(key?.e);
+    const sid = key?.s ?? ref?.s;
+    const eid = ref?.e ?? key?.e;
+    const s = sid === undefined ? getScreens().find((row) => row.els.some((e) => e.id === eid)) : screen(sid);
+    check(s && (!ref || s.id === ref.s), 'Choose the screen that owns the UI element.');
+    const el = s.els.find((x) => x.id === eid);
+    check(el, 'UI element ' + key?.e + ' not found on ' + s.name + '.');
+    return { s, el };
+  }
+  function resolve(type, k, v) {
+    if (k === 'screen' && ['ui.show', 'ui.hide'].includes(type)) return screen(v).id;
+    if (k === 'target' && (type === 'ev.click' || type.startsWith('ui.'))) {
+      const { s, el } = target(v);
+      if (type === 'ev.click') check(el.t === 'button', 'ON BUTTON CLICK needs a button.');
+      if (type === 'ui.bar') check(el.t === 'bar', 'SET BAR needs a bar.');
+      return { s: s.id, e: el.id };
+    }
+    return v;
+  }
+  function makeScreen(o) {
+    m.hud ??= { ...clone(BASE.hud), screens: [], next: 16 };
+    m.hud.screens ??= [];
+    check(o.start === undefined || typeof o.start === 'boolean', 'start must be true or false.');
+    const s = {
+      id: id(),
+      name: name(o.name ?? 'Screen ' + (getScreens().length + 1)),
+      els: [],
+      start: o.start ?? true,
+    };
+    bind(o.ref, s.id, screens);
+    m.hud.screens.push(s);
+    focus = s;
+    return s;
+  }
+  function hex(value) {
+    check(typeof value === 'string' && /^#?[0-9a-f]{6}$/i.test(value), 'Use six hex digits for UI colors.');
+    return value.replace('#', '');
+  }
+  function fields(el, props) {
+    for (let [key, value] of Object.entries(props)) {
+      check(
+        Object.hasOwn(el, key) && !['t', 'piece', 'p', 'id'].includes(key),
+        'Unsupported ' + el.t + ' field ' + key + '.',
+      );
+      if (key === 'name') value = name(value);
+      else if (['bg', 'color', 'fill', 'tint', 'stroke', 'outline', 'grad', 'shadow'].includes(key))
+        value = hex(value);
+      else if (['x', 'y', 'ax', 'ay'].includes(key) || key.endsWith('_t')) number(value, key, 0, 1);
+      else if (['w', 'h', 'size', 'max'].includes(key)) number(value, key, 1, key === 'max' ? 1000000 : 8192);
+      else if (typeof el[key] === 'number') number(value, key, -8192, 8192);
+      else
+        check(
+          typeof value === typeof el[key] && ['string', 'boolean'].includes(typeof value),
+          'Check ' + key + ' on ' + el.t + '.',
+        );
+      el[key] = value;
+    }
+  }
+  function add(s, type, props, ref) {
+    const template = ELEMENTS.find((t) => (t.piece || t.t) === type);
+    check(template, 'Unknown UI element type ' + type + '.');
+    const el = clone(template);
+    el.id = id();
+    fields(el, props);
+    if (!props.name && s.els.some((x) => x.name === el.name)) el.name += el.id;
+    bind(ref, { s: s.id, e: el.id }, elements);
+    s.els.push(el);
+    return el;
+  }
+  function referenced(s, el) {
+    return m.logic.some((g) =>
+      g.nodes.some(
+        (n) =>
+          (n.c?.target?.s === s.id && (!el || n.c.target.e === el.id)) ||
+          (!el && n.c?.screen === s.id && n.t.startsWith('ui.')),
+      ),
+    );
+  }
+  function edit(o) {
+    if (o.op === 'addScreen') {
+      const s = makeScreen(o);
+      record('Screens', 'Add screen · ' + s.name, s);
+      return;
+    }
+    if (o.op.endsWith('Screen')) {
+      const s = screen(o.id),
+        before = clone(s);
+      focus = s;
+      if (o.op === 'deleteScreen') {
+        check(!referenced(s), 'Remove logic references before deleting this screen.');
+        getScreens().splice(getScreens().indexOf(s), 1);
+        focus = getScreens()[0] || null;
+        record('Screens', 'Remove screen · ' + s.name + ' and ' + s.els.length + ' elements', s, true);
+      } else {
+        if (o.name !== undefined) s.name = name(o.name);
+        if (o.start !== undefined) {
+          check(typeof o.start === 'boolean', 'start must be true or false.');
+          s.start = o.start;
+        }
+        if (!same(before, s)) record('Screens', 'Edit screen · ' + s.name, { before, after: s });
+      }
+      return;
+    }
+    const { op, screen: key, id: element, ref, type, config = {}, ...props } = o;
+    check(
+      config && typeof config === 'object' && !Array.isArray(config),
+      'Element config must be an object.',
+    );
+    const updates = { ...config, ...props };
+    if (op === 'addElement') {
+      const s = screen(key);
+      focus = s;
+      const el = add(s, type, updates, ref);
+      record('Elements', s.name + ' · Add ' + type + ' · ' + el.name, el);
+      return;
+    }
+    const { s, el } = target({ s: key, e: element });
+    focus = s;
+    if (op === 'deleteElement') {
+      check(
+        !referenced(s, el) && !s.els.some((e) => e.p === el.id),
+        'Remove logic references and children before deleting this element.',
+      );
+      s.els.splice(s.els.indexOf(el), 1);
+      record('Elements', s.name + ' · Remove ' + el.name, el, true);
+    } else {
+      const before = clone(el);
+      fields(el, updates);
+      if (!same(before, el)) record('Elements', s.name + ' · Edit ' + el.name, { before, after: el });
+    }
+  }
+  return {
+    edit,
+    resolve,
+    get focus() {
+      return focus;
+    },
+  };
+}
+
+</script>
+<script>
+'use strict';
 // A small, declarative edit language. Never run provider output as JavaScript.
 // Resolve refs and validate the whole transaction against a private copy before review.
 const WorkshopEdits = (() => {
@@ -14827,16 +15451,22 @@ const WorkshopEdits = (() => {
   };
   const shapes = ['Block', 'Wedge', 'CornerWedge', 'Ball', 'Cylinder'];
   const fields = {
-    addPart: 'ref type name position size rotation shape color material count step',
-    editPart: 'id name position size rotation shape color material moveBy',
+    ...hudFields,
+    ...projectFields,
+    addGraph: 'graph',
+    deleteGraph: 'graph',
+    duplicatePart: 'id ref name position moveBy size rotation shape color material config',
+    addPart: 'ref type name position size rotation shape color material count step config',
+    editPart: 'id name position size rotation shape color material moveBy config',
     deletePart: 'id',
     addNode: 'graph ref type x y config',
     editNode: 'graph id x y config',
     deleteNode: 'graph id',
     connect: 'graph from to port',
     disconnect: 'graph from to port',
-    addVariable: 'name kind start per',
-    editVariable: 'name start per',
+    addVariable: 'name kind start per min max',
+    editVariable: 'name newName kind start per min max',
+    deleteVariable: 'name',
   };
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
   function check(ok, message) {
@@ -14889,9 +15519,14 @@ const WorkshopEdits = (() => {
       throw Error('Expected a JSON object with an ops list. Paste the complete response without commentary.');
     }
     clean(data);
+    if (data?.tests !== undefined)
+      check(Array.isArray(data.tests) && data.tests.length <= 40, 'Use up to 40 local test steps.');
     if (Array.isArray(data)) data = { ops: data };
     check(
-      obj(data) && Array.isArray(data.ops) && data.ops.length && data.ops.length <= MAX_OPS,
+      obj(data) &&
+        Array.isArray(data.ops) &&
+        (data.ops.length || data.tests?.length) &&
+        data.ops.length <= MAX_OPS,
       'Supply 1–240 operations in ops.',
     );
     check(data.summary === undefined || typeof data.summary === 'string', 'Summary must be text.');
@@ -14902,8 +15537,12 @@ const WorkshopEdits = (() => {
     return (x.k === 'block' && x.id === id) || Object.values(x).some((v) => usesBlock(v, id));
   }
   function canRemove(m, id) {
-    return !m.logic.some(
-      (g) => (g.owner?.k === 'block' && g.owner.id === id) || g.nodes.some((n) => usesBlock(n.c, id)),
+    return (
+      !m.game?.spawns?.includes(id) &&
+      !m.game?.teams?.some((t) => t.spawns?.includes(id)) &&
+      !m.logic.some(
+        (g) => (g.owner?.k === 'block' && g.owner.id === id) || g.nodes.some((n) => usesBlock(n.c, id)),
+      )
     );
   }
   function plan(input) {
@@ -14940,7 +15579,15 @@ const WorkshopEdits = (() => {
     }
     function resolveGraph(key, create = false) {
       if (key === undefined || key === 'current') return current;
-      const owner = key === 'world' ? { k: 'world' } : { k: 'block', id: part(key).id };
+      let owner;
+      if (key === 'world' || key?.k === 'world') owner = { k: 'world' };
+      else if (key?.k === 'group') {
+        check(
+          m.groups?.some((x) => x.id === key.id),
+          'Unknown group.',
+        );
+        owner = { k: 'group', id: key.id };
+      } else owner = { k: 'block', id: part(key?.k === 'block' ? key.id : key).id };
       let g = m.logic.find((g) => g.owner.k === owner.k && g.owner.id === owner.id);
       if (!g && create) {
         g = { id: nextId(m.logic), owner, nodes: [], wires: [], notes: [], frames: [] };
@@ -14994,8 +15641,46 @@ const WorkshopEdits = (() => {
       if (o.step !== undefined) r.p = vector(o.step, 'step').map((x, i) => rounded(r.p[i] + x * index));
       vector(r.p, 'position');
       if (Array.isArray(r.e)) r.e = r.e.map((x, i) => rounded(x + r.p[i] - old[i]));
+      if (o.config !== undefined) {
+        check(obj(o.config), 'Use config for additional part properties.');
+        for (const [k, v] of Object.entries(o.config)) {
+          check(
+            !['id', 't', 'p', 's', 'r', 'n', 'c', 'm', 'sh'].includes(k),
+            'Use the named transform fields for ' + k + '.',
+          );
+          if (k === 'e' && r.t === 'zipline') r.e = vector(v, 'end');
+          else if (k === 'dm' && r.t === 'npc') {
+            check(typeof v === 'boolean', 'dm must be boolean.');
+            r.dm = v;
+          } else {
+            const prior = r[k] ?? OBJECTS[r.t]?.[k];
+            check(
+              Object.hasOwn(r, k) || Object.hasOwn(OBJECTS[r.t] || {}, k),
+              'Unknown part property ' + k + '.',
+            );
+            check(
+              ['boolean', 'string', 'number'].includes(typeof prior) && typeof v === typeof prior,
+              'Check part property ' + k + '.',
+            );
+            if (typeof v === 'number') number(v, k);
+            r[k] = v;
+          }
+        }
+      }
     }
     function editPart(o) {
+      if (o.op === 'duplicatePart') {
+        check(++added <= 300, 'Too many parts.');
+        const r = clone(part(o.id));
+        r.id = nextPart++;
+        transform(r, o);
+        bind(o.ref, r.id, parts);
+        rows.set(r.id, r);
+        m.rows.push(r);
+        partIds.add(r.id);
+        record('Parts', 'Duplicate part as #' + r.id, r);
+        return;
+      }
       if (o.op === 'addPart') {
         const t = o.type ?? 'part',
           count = o.count ?? 1;
@@ -15059,10 +15744,36 @@ const WorkshopEdits = (() => {
         add ? !existing : existing,
         add ? 'Variable ' + o.name + ' already exists.' : 'No variable ' + o.name + '.',
       );
-      const kind = add ? (o.kind ?? 'number') : existing.kind;
+      check(!/[{}]/.test(o.name), 'Variable names cannot contain braces.');
+      if (o.op === 'deleteVariable') {
+        check(!variableReferences(m, o.name), 'Remove references to ' + o.name + ' before deleting it.');
+        m.logic_vars.splice(m.logic_vars.indexOf(existing), 1);
+        record('Variables', 'Remove ' + o.name, existing, true);
+        return;
+      }
+      const kind = o.kind ?? existing?.kind ?? 'number';
       check(['number', 'text', 'flag'].includes(kind), 'Choose number, text or flag.');
       const v = existing || { name: o.name, kind, start: kind === 'text' ? '' : 0, per: false },
         prev = clone(v);
+      if (o.newName !== undefined && o.newName !== o.name) {
+        name(o.newName);
+        check(!/[{}]/.test(o.newName) && !variable(o.newName), 'Use a unique variable name without braces.');
+        variableReferences(m, o.name, o.newName);
+        v.name = o.newName;
+      }
+      if (v.kind !== kind) {
+        v.kind = kind;
+        v.start = kind === 'text' ? '' : 0;
+        delete v.min;
+        delete v.max;
+      }
+      for (const bound of ['min', 'max'])
+        if (o[bound] !== undefined) {
+          check(kind === 'number', 'Only numbers have bounds.');
+          if (o[bound] === null) delete v[bound];
+          else v[bound] = number(o[bound], bound);
+        }
+      check((v.min ?? -Infinity) <= (v.max ?? Infinity), 'Minimum exceeds maximum.');
       if (o.start !== undefined) v.start = o.start;
       if (o.per !== undefined) v.per = o.per;
       check(typeof v.per === 'boolean', 'per must be true or false.');
@@ -15079,6 +15790,8 @@ const WorkshopEdits = (() => {
       if (add || !same(prev, v))
         record('Variables', (add ? 'Add ' : 'Edit ') + o.name, add ? v : { before: prev, after: v });
     }
+    const settings = projectTransaction(m, { check, number, name, bind, record, part, obj, variable });
+    const ui = hudTransaction(m, { check, number, name, bind, record });
     function resolveValue(v) {
       if (!v || typeof v !== 'object') return;
       if (v.k === 'block') v.id = part(v.id).id;
@@ -15110,6 +15823,8 @@ const WorkshopEdits = (() => {
           Object.hasOwn(def, k) || Object.hasOwn(n.c, k),
           'Unknown ' + n.t + ' field ' + k + '. Check the catalog.',
         );
+        v = ui.resolve(n.t, k, v);
+        if ((k === 'team' || k === 'role') && v !== 0) v = settings.member(k, v).id;
         const x = def[k] ?? n.c[k];
         check(v !== null, 'Empty value for ' + k + '.');
         if (Array.isArray(x)) {
@@ -15204,6 +15919,8 @@ const WorkshopEdits = (() => {
       if (o.x !== undefined) n.x = number(o.x, 'x');
       if (o.y !== undefined) n.y = number(o.y, 'y');
       config(n, o.config);
+      if (add && n.t === 'ev.click') ui.resolve(n.t, 'target', n.c.target);
+      if (add && ['ui.show', 'ui.hide'].includes(n.t)) ui.resolve(n.t, 'screen', n.c.screen);
       if (add || !same(prev, n)) {
         ids.add(n.id);
         record(
@@ -15225,7 +15942,23 @@ const WorkshopEdits = (() => {
             k === 'op' || keys.includes(k),
             'Unexpected ' + k + ' in ' + o.op + '. Allowed: ' + fields[o.op] + '.',
           );
-        if (o.op.endsWith('Part')) editPart(o);
+        if (Object.hasOwn(projectFields, o.op)) settings.edit(o);
+        else if (o.op === 'addGraph') {
+          const count = m.logic.length;
+          focusGraph = resolveGraph(o.graph, true);
+          check(m.logic.length > count, 'That graph already exists.');
+          record('Graphs', 'Create ' + ownerName(focusGraph.owner, m) + ' graph', focusGraph.owner);
+        } else if (o.op === 'deleteGraph') {
+          const g = resolveGraph(o.graph);
+          check(
+            g !== current && g.owner.k !== 'world',
+            'Switch away from this graph first. Keep the world graph.',
+          );
+          m.logic.splice(m.logic.indexOf(g), 1);
+          if (focusGraph === g) focusGraph = current;
+          record('Graphs', 'Remove graph and ' + g.nodes.length + ' nodes', g, true);
+        } else if (Object.hasOwn(hudFields, o.op)) ui.edit(o);
+        else if (o.op.endsWith('Part')) editPart(o);
         else if (o.op.endsWith('Variable')) editVariable(o);
         else editLogic(o);
       } catch (e) {
@@ -15235,7 +15968,25 @@ const WorkshopEdits = (() => {
     validate(m);
     const after = JSON.stringify(m);
     check(new TextEncoder().encode(after).length <= MAX, 'Edited project is too large.');
-    check(before !== after && changes.length, 'This plan makes no changes.');
+    check(
+      (before !== after && changes.length) || (!data.ops.length && data.tests?.length),
+      'This plan makes no changes.',
+    );
+    const tests = (data.tests || []).map((t) => {
+      check(obj(t), 'Invalid test step.');
+      if (t.action === 'click' || t.action === 'element')
+        t.target = ui.resolve(t.action === 'click' ? 'ev.click' : 'ui.text', 'target', t.target);
+      if (t.action === 'screen') t.screen = ui.resolve('ui.show', 'screen', t.screen);
+      if (t.action === 'part' || t.action === 'touch') t.id = part(t.id).id;
+      if (t.action === 'trigger') {
+        const g = resolveGraph(t.graph),
+          n = findNode(g, t.id);
+        check(isEvent(n.t), 'Trigger needs an event node.');
+        t.graph = m.logic.indexOf(g);
+        t.id = n.id;
+      }
+      return t;
+    });
     const existing = new Set(checks(map).map((x) => JSON.stringify(x)));
     const warnings = checks(m).filter((x) => !existing.has(JSON.stringify(x)));
     const bad = warnings.find((w) =>
@@ -15245,16 +15996,19 @@ const WorkshopEdits = (() => {
     return {
       before,
       m,
+      tests,
       changes,
       warnings,
       summary: data.summary || '',
       partIds,
       touched,
-      focusGraph,
+      focusGraph: focusGraph ?? (m.logic.indexOf(current) !== gi ? current : null),
+      uiFocus: ui.focus,
       initialGraph: gi,
     };
   }
   function apply(result) {
+    check(result.changes.length, 'Tests do not change your project.');
     check(
       JSON.stringify(map) === result.before && gi === result.initialGraph,
       'The project changed. Review the edits again.',
@@ -15271,6 +16025,20 @@ const WorkshopEdits = (() => {
     selected = new Set(changedNodes.map((n) => n.id));
     tab =
       rows.length && (!result.focusGraph || tab === 'build') ? 'build' : result.focusGraph ? 'logic' : tab;
+    if (
+      !rows.length &&
+      !result.focusGraph &&
+      result.changes.some((x) => ['Teams', 'Roles', 'Settings'].includes(x.area))
+    )
+      tab = 'game';
+    if (result.uiFocus) {
+      screenIndex = Math.max(0, map.hud.screens.indexOf(result.uiFocus));
+      elementId = null;
+      tab = 'ui';
+    } else if (!map.hud?.screens?.[screenIndex]) {
+      screenIndex = 0;
+      elementId = null;
+    }
     sceneReady = false;
     build.focusGraph = tab === 'build' ? result.focusGraph : null;
     renderAll(tab === 'logic');
@@ -15309,7 +16077,8 @@ const assistant = (() => {
   };
   const api = WorkshopEdits;
   const scopes = {
-    current: 'Current graph + nearby parts',
+    current: 'Graph, parts, UI + settings',
+    full: 'Entire project + tests',
     selection: 'Selected objects only',
     none: 'No project data',
   };
@@ -15324,6 +16093,17 @@ const assistant = (() => {
     `${title}<div class="aiTabs"><button id="openDirect">AI CHAT</button>${['create', 'paste', 'connect'].map((t) => `<button data-ai-tab="${t}">${modeNames[t]}</button>`).join('')}</div><div id="aiBody"></div><div class="error" role="alert" id="aiError"></div>`;
   const rawData = (s) => {
     if (s === 'none') return {};
+    if (s === 'full')
+      return {
+        activeTab: tab,
+        currentGraph: graph().owner,
+        selectedNodes: tab === 'logic' ? [...selected] : [],
+        selectedPart: tab === 'build' ? activeObject : null,
+        uiSelection:
+          tab === 'ui' ? { screen: map.hud?.screens?.[screenIndex]?.id, element: elementId } : null,
+        project: clone(map),
+        checks: checks(map).slice(0, 100),
+      };
     const g = graph(),
       choose = s === 'selection',
       ids = selected;
@@ -15357,10 +16137,99 @@ const assistant = (() => {
       nodes: list.map(({ id, t, x, y, c }) => ({ id, type: t, x, y, config: c })),
       wires: g.wires.filter((w) => incl.has(w.a) && incl.has(w.b)).slice(0, 300),
     };
+    const selectedScreen = tab === 'ui' ? map.hud?.screens?.[screenIndex] : null;
+    const shown = choose
+      ? selectedScreen
+        ? [selectedScreen]
+        : []
+      : [...(map.hud?.screens || [])].sort(
+          (a, b) => Number(b === selectedScreen) - Number(a === selectedScreen),
+        );
+    result.screens = shown.slice(0, 16).map((s) => {
+      const items = choose ? s.els.filter((e) => e.id === elementId) : s.els;
+      const data = {
+        id: s.id,
+        name: s.name,
+        start: s.start,
+        elements: items.slice(0, choose ? 1 : 40).map((e) => {
+          const { id, t, piece, name, x, y, w, h, text, shown, bg, bg_t, color, size, rot, fill, max } = e;
+          return {
+            id,
+            type: piece || t,
+            name,
+            x,
+            y,
+            w,
+            h,
+            text,
+            shown,
+            bg,
+            bg_t,
+            color,
+            size,
+            rot,
+            fill,
+            max,
+          };
+        }),
+      };
+      if (!choose && s.els.length > 40) data.totalElements = s.els.length;
+      return data;
+    });
+    if (selectedScreen) result.uiSelection = { screen: selectedScreen.id, element: elementId };
     if (!choose) {
       result.variables = (map.logic_vars || [])
         .slice(0, 100)
-        .map(({ name, kind, per }) => ({ name, kind, per }));
+        .map(({ name, kind, per, start, min, max }) => ({ name, kind, per, start, min, max }));
+      result.projectName = map.name;
+      result.graphs = map.logic
+        .slice(0, 100)
+        .map((g) => ({ owner: g.owner, nodes: g.nodes.length, wires: g.wires.length }));
+      result.groups = (map.groups || []).slice(0, 100).map(({ id, n, name }) => ({ id, name: n || name }));
+      result.world = map.world;
+      if (map.game) {
+        const {
+          teams,
+          roles,
+          round,
+          sys,
+          gravity,
+          lives,
+          health,
+          gun,
+          melee,
+          respawn_time,
+          friendly,
+          outlines,
+          save,
+          damage,
+          pvp,
+          assign,
+          respawn,
+        } = map.game;
+        result.game = {
+          teams: teams?.slice(0, 32),
+          roles: roles?.slice(0, 32),
+          round,
+          sys,
+          gravity,
+          lives,
+          health,
+          gun,
+          melee,
+          respawn_time,
+          friendly,
+          outlines,
+          save,
+          damage,
+          pvp,
+          assign,
+          respawn,
+        };
+      }
+      result.checks = checks(map)
+        .filter((x) => x.i === gi)
+        .slice(0, 40);
       result.totalParts = map.rows.length;
       result.totalNodes = g.nodes.length;
     }
@@ -15375,6 +16244,7 @@ const assistant = (() => {
   function context(s = state.scope, compact = false) {
     const obj = rawData(s);
     if (compact && obj.nodes) {
+      obj.screens = obj.screens.slice(0, 3).map((s) => ({ ...s, elements: s.elements.slice(0, 6) }));
       obj.nodes = obj.nodes.slice(0, 15);
       obj.parts = obj.parts.slice(0, 20);
       obj.wires = obj.wires.filter(
@@ -15390,6 +16260,14 @@ const assistant = (() => {
         compact &&
         ![
           'ev.start',
+          'ev.click',
+          'ui.text',
+          'ui.visible',
+          'ui.hide',
+          'ui.show',
+          'ui.prop',
+          'ui.bar',
+          'ui.bind',
           'ev.key',
           'ev.touch',
           'ev.interact',
@@ -15422,7 +16300,22 @@ const assistant = (() => {
         ...(ps.length === 1 && ps[0] === 'then' ? {} : { ports: ps }),
       };
     }
-    return { parts: Object.keys(OBJECTS), shapes: api.shapes, materials: values.material.slice(1), nodes };
+    return {
+      parts: Object.keys(OBJECTS),
+      shapes: api.shapes,
+      materials: values.material.slice(1),
+      nodes,
+      gameDefaults: BASE.game,
+      worldDefaults: BASE.world,
+      guns: weapons,
+      melees,
+      uiFields: ELEMENTS.filter((t) => !t.piece || t.piece === 'health').map((t) => [
+        t.t,
+        Object.keys(t)
+          .filter((k) => !['id', 't', 'p', 'piece'].includes(k))
+          .join(' '),
+      ]),
+    };
   }
   function instructions(compact = false) {
     return [
@@ -15431,10 +16324,16 @@ const assistant = (() => {
       'Add with type and optional unique text ref. Use numeric id for existing items, or an earlier ref string for new ones. Never invent IDs. For editNode or editPart set id and only fields that change. Do not delete unless requested. graph is "current" (default), "world", or a part ID/ref to attach logic. Use the same graph on every node and connection in a chain. Node IDs are scoped to a graph. connect/disconnect from and to are node IDs or refs, port defaults to "then". Events start chains, never wire into an event. Omit x/y for auto placement.',
       'Parts use absolute [x,y,z] in studs, Y up, world ground y=400, normal baseplate top y=401. Position is CENTER. Set position, size and optional rotation in degrees. moveBy is a delta. Color is 6 hex digits. To repeat a part use count (1–100) and step [dx,dy,dz]. For additional copies ref suffixes are _2, _3 etc.',
       'Use config for node fields from defaults, missing ones use defaults. [] defaults means no settings. A target is {"k":"block","id":"ref"} or {"k":"this"} on a part graph. Variables need name, kind (number/text/flag), start and per (boolean). Define variables before use. Keep expressions nested using {"k":"var","n":"score"}, {"k":"math","op":"+","a":5,"b":2}, {"k":"prop","o":"player","p":"health"}.',
+      'UI: addScreen with ref, name and start (boolean, defaults true). addElement with screen ID/ref, ref, type (' +
+        ELEMENTS.map((t) => t.piece || t.t).join(', ') +
+        '), name, x/y normalized 0..1 and w/h in 1280x720 pixels with center anchor. Use text,size,color for text/button; bg hex and bg_t transparency 0..1 for panels and buttons. editElement uses screen and id. Add UI before nodes. UI target is {"s":"screenRef","e":"elementRef"}. Example: {"op":"addNode","type":"ev.click","graph":"world","config":{"target":{"s":"menu","e":"play"}}}. ui.show/ui.hide use config.screen ID/ref.',
+      'Use editGame, editRound, editSystems and editWorld with partial config matching the saved keys. Round timing is in seconds. Teams use name, color, gun, melee and spawns (IDs or earlier refs to spawn parts); set team/role fields on nodes by ID or ref. For editVariable use newName to rename with references, min/max for bounds (null clears). duplicatePart copies one part; extra part settings in config include dm for npc and e for zipline. A graph can also be an owner object {k:"group",id:1}. Create a graph by adding its first node. Screen element config supports its native appearance keys.',
+      'To inspect or test, answer with a summary, ops (empty for no edits) and optional tests array. Tests run on a private single-player preview of the proposed result. Never claim results before testing. ON PLAY starts automatically. Steps use {"action":"key","key":"E","phase":"tap"}, {"action":"click","target":{"s":"menu","e":"play"}}, {"action":"trigger","graph":"world","id":"eventRef"}, {"action":"touch","id":"pad"}, {"action":"answer","value":"a"}, {"action":"wait","seconds":1}. Read or assert with {"action":"variable","name":"score","equals":1}, {"action":"screen","screen":"menu","equals":false}, {"action":"element","target":"label","field":"text"}, {"action":"part","id":"pad","field":"p"}, {"action":"player","field":"health"}. Omit equals for a read. 40 steps, 30 simulated seconds. Report unverified behavior honestly. Never invent events, properties or operation names.',
       'For editPart use either moveBy for a relative translation OR position for an absolute one, never both.',
       'One addPart with count:5 creates all five steps. NEVER repeat that operation. Example: {"op":"addPart","type":"part","name":"Step","size":[6,2,4],"position":[5,402,28],"count":5,"step":[0,2,-4]}.',
       'Example only: ' + JSON.stringify(api.sample),
       'Catalog: ' + JSON.stringify(catalog(compact)),
+      'Never invent continuous mouse coordinates, scripts or unsupported game behavior. Inspect existing graph owners and use supported Workshop operations instead. For game configuration use only documented or existing fields. Full-project context uses native field names (logic, rows, hud, logic_vars).',
       'Before answering: no repeated operations. No placeholder refs. No extra keys. All ops with count already create the entire requested series. Return a JSON object.',
     ].join('\n');
   }
@@ -15490,11 +16389,22 @@ const assistant = (() => {
   function contextLine() {
     const d = context(state.scope, compactMode());
     const count = (list, word) => list.length + ' ' + word + (list.length === 1 ? '' : 's');
+    if (d.project)
+      return 'Entire project · all graphs, parts, UI, variables, game settings and preview results';
     return d.nodes
       ? [
           count(d.parts, 'part'),
           count(d.nodes, 'node'),
           count(d.wires, 'wire'),
+          ...(d.screens.length
+            ? [
+                count(d.screens, 'screen'),
+                count(
+                  d.screens.flatMap((s) => s.elements),
+                  'element',
+                ),
+              ]
+            : []),
           ...(d.variables ? [count(d.variables, 'variable name')] : []),
         ].join(' · ')
       : 'Only your request and the edit guide';
@@ -15809,6 +16719,27 @@ const assistant = (() => {
         .map((w) => '#' + w.id + ' · ' + w.text)
         .join('\n');
     const apply = $('#aiApply');
+    if (result.tests?.length) {
+      const report = document.createElement('pre');
+      report.className = 'aiTestReport';
+      report.textContent = 'Testing a private copy…';
+      warning.before(report);
+      const display = (r) => {
+        report.textContent = previewSummary(r);
+        report.classList.toggle('failed', !!r.failed);
+      };
+      if (result.report) display(result.report);
+      else
+        previewTests(result)
+          .then(display)
+          .catch(() => (report.textContent = 'Could not run the preview.'));
+      if (!result.changes.length) {
+        apply.hidden = true;
+        $('.aiReviewTitle h3').textContent = 'TEST RESULTS';
+        $('#aiCancel').textContent = 'CLOSE';
+        $('.aiNote').textContent = 'This preview does not change your map.';
+      }
+    }
     if (removals.length) {
       const label = document.createElement('label'),
         box = document.createElement('input');
@@ -15938,6 +16869,15 @@ const assistant = (() => {
         active();
         return instructions();
       },
+      async test(input) {
+        active();
+        if (scope !== 'full') throw Error('Testing through an external agent needs Entire project + tests.');
+        const plan = api.plan(input);
+        if (!plan.tests.length) throw Error('Supply test steps.');
+        const report = await previewTests(plan, ctl.signal);
+        active();
+        return report;
+      },
       propose(input) {
         active();
         if (build.drag || drag || sim || state.pending || (!shade.hidden && !$('#aiBody')))
@@ -15959,6 +16899,7 @@ const assistant = (() => {
         }
       },
     };
+    if (scope !== 'full') delete tools.test;
     window.RedlinerStudio = Object.freeze(tools);
     $('#ai').classList.add('agentOn');
     const mc = document.modelContext || navigator.modelContext;
@@ -15976,12 +16917,26 @@ const assistant = (() => {
         empty,
       ],
       [
+        'test',
+        'Simulate test steps on an isolated copy. Requires entire project access.',
+        {
+          type: 'object',
+          properties: {
+            ops: { type: 'array', items: { type: 'object' } },
+            tests: { type: 'array', items: { type: 'object' } },
+          },
+          required: ['ops', 'tests'],
+          additionalProperties: false,
+        },
+      ],
+      [
         'propose',
         'Propose a Redliner Workshop edit for user review. Read the guide first. Never click Apply for the user.',
         {
           type: 'object',
           properties: {
             summary: { type: 'string' },
+            tests: { type: 'array', items: { type: 'object' } },
             ops: {
               type: 'array',
               items: {
@@ -16001,6 +16956,7 @@ const assistant = (() => {
     ];
     try {
       for (const [key, description, inputSchema] of entries) {
+        if (key === 'test' && scope !== 'full') continue;
         active();
         await mc.registerTool(
           {
@@ -16010,7 +16966,7 @@ const assistant = (() => {
             annotations: { readOnlyHint: key !== 'propose' },
             async execute(input) {
               try {
-                return { content: [{ type: 'text', text: JSON.stringify(tools[key](input)) }] };
+                return { content: [{ type: 'text', text: JSON.stringify(await tools[key](input)) }] };
               } catch (e) {
                 return { isError: true, content: [{ type: 'text', text: e.message }] };
               }
@@ -16040,9 +16996,11 @@ const assistant = (() => {
   function editSelection() {
     state.scope = 'selection';
     state.goal =
-      tab === 'build'
-        ? 'Edit part #' + activeObject + ' to '
-        : 'Edit selected ' + (selected.size === 1 ? 'node #' + [...selected][0] : 'nodes') + ' to ';
+      tab === 'ui'
+        ? 'Edit the selected UI element to '
+        : tab === 'build'
+          ? 'Edit part #' + activeObject + ' to '
+          : 'Edit selected ' + (selected.size === 1 ? 'node #' + [...selected][0] : 'nodes') + ' to ';
     if (workshopChat.connected()) return workshopChat.selection(state.goal);
     open();
     $('#aiGoal')?.focus();
@@ -16362,7 +17320,7 @@ const workshopChat = (() => {
  <div id="chatThread" role="log" aria-live="polite"></div>
  <div id="chatActivity" role="status" hidden></div>
  <div id="chatCompose">
- <div class="chatTools"><select id="chatScope" aria-label="Project information sent with each message"><option value="current">Current graph + nearby parts</option><option value="selection">Selection only</option><option value="none">No project data</option></select><button id="chatInspect">INSPECT</button></div>
+ <div class="chatTools"><select id="chatScope" aria-label="Project information sent with each message"><option value="current">Graph, parts, UI + settings</option><option value="full">Entire project + tests</option><option value="selection">Selection only</option><option value="none">No project data</option></select><button id="chatInspect">INSPECT</button></div>
  <form id="chatSendForm"><textarea id="chatMessage" aria-label="Message Workshop AI" rows="2" maxlength="8000" placeholder="Ask a question or describe an edit…" spellcheck="true"></textarea>
  <div class="chatActions"><button id="modelToggle" type="button" aria-label="Choose model and reasoning effort" aria-expanded="false" aria-controls="modelMenu"><img width="16" height="16" alt=""><strong></strong><span></span><i></i></button>
  <button class="yellow" id="chatSend"  type="submit" aria-label="Send message" title="Send (Enter)">↑</button></div></form>
@@ -16667,6 +17625,100 @@ const workshopChat = (() => {
     box.style.left = left + 'px';
     box.style.top = top + 'px';
   }
+  // Edge and corner grips work for mouse, pen and touch, including the left
+  // edge when the default position is already near the right of the viewport.
+  function resizeChat() {
+    let size = null;
+    try {
+      const stored = JSON.parse(localStorage.getItem('workshop-chat-size'));
+      if (Number.isFinite(stored?.w) && Number.isFinite(stored?.h)) size = stored;
+    } catch {}
+    function renderSize() {
+      if (size) {
+        box.style.setProperty('--chatWidth', clamp(size.w, 315, Math.max(315, innerWidth - 8)) + 'px');
+        box.style.setProperty('--chatHeight', clamp(size.h, 350, Math.max(350, innerHeight - 8)) + 'px');
+      } else {
+        box.style.removeProperty('--chatWidth');
+        box.style.removeProperty('--chatHeight');
+      }
+      box.classList.toggle('sized', !!size);
+      place();
+    }
+    function persist() {
+      try {
+        if (size) localStorage.setItem('workshop-chat-size', JSON.stringify(size));
+        else localStorage.removeItem('workshop-chat-size');
+      } catch {}
+    }
+    function adjust(dir, r, dx, dy) {
+      const west = dir.includes('w'),
+        north = dir.includes('n');
+      const w = clamp(
+        r.width + (west ? -dx : dir.includes('e') ? dx : 0),
+        Math.min(innerWidth - 8, 315),
+        innerWidth - 8,
+      );
+      const h = clamp(
+        r.height + (north ? -dy : dir.includes('s') ? dy : 0),
+        Math.min(innerHeight - 8, 350),
+        innerHeight - 8,
+      );
+      size = { w, h };
+      position = { x: west ? r.right - w : r.left, y: north ? r.bottom - h : r.top };
+      renderSize();
+    }
+    for (const dir of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+      const el = document.createElement('div');
+      el.className = 'chatResize ' + dir;
+      el.title = 'Drag to resize · Double-click to reset';
+      if (dir === 'se') {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', 'Resize chat with arrow keys. Enter resets size.');
+        el.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.ondblclick();
+            return;
+          }
+          if (!e.key.startsWith('Arrow')) return;
+          e.preventDefault();
+          adjust(
+            dir,
+            box.getBoundingClientRect(),
+            e.key === 'ArrowLeft' ? -20 : e.key === 'ArrowRight' ? 20 : 0,
+            e.key === 'ArrowUp' ? -20 : e.key === 'ArrowDown' ? 20 : 0,
+          );
+          persist();
+        };
+      }
+      let active;
+      el.onpointerdown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        active = { id: e.pointerId, x: e.clientX, y: e.clientY, rect: box.getBoundingClientRect() };
+        el.setPointerCapture(e.pointerId);
+      };
+      el.onpointermove = (e) => {
+        if (active?.id === e.pointerId) adjust(dir, active.rect, e.clientX - active.x, e.clientY - active.y);
+      };
+      el.onlostpointercapture = () => {
+        if (active) persist();
+        active = null;
+      };
+      el.ondblclick = () => {
+        size = null;
+        position = null;
+        renderSize();
+        persist();
+      };
+      box.append(el);
+    }
+    window.addEventListener('resize', renderSize);
+    renderSize();
+  }
+  resizeChat();
   function fold(small) {
     box.classList.toggle('folded', small);
     const el = $('#chatFold');
@@ -16951,19 +18003,28 @@ const workshopChat = (() => {
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/, ''),
     );
+    if (reply && Array.isArray(reply.tests) && reply.ops === undefined) reply.ops = [];
     if (!reply || typeof reply.summary !== 'string' || !Array.isArray(reply.ops))
       throw Error('Unexpected reply. Ask the model to reply using summary and ops.');
     return reply;
   }
-  function proposal(reply, el, turn, snapshot, graphId) {
+  async function proposal(reply, el, turn, snapshot, graphId, signal) {
     const current = generation;
     const btn = document.createElement('button');
+    let report;
     btn.className = 'yellow';
     el.append(btn);
     function state(label) {
       btn.disabled = true;
       btn.textContent = label;
-      turn.text = reply.summary + ' [' + label + ']';
+      turn.text =
+        reply.summary +
+        ' [' +
+        label +
+        ']' +
+        (report && scope.value === 'full'
+          ? '\nProposal test results: ' + previewSummary(report).slice(0, 1400)
+          : '');
     }
     function plan() {
       if (current !== generation || gi !== graphId || projectRevision !== snapshot)
@@ -16972,9 +18033,27 @@ const workshopChat = (() => {
     }
     try {
       const result = plan();
+      if (result.tests?.length) {
+        btn.disabled = true;
+        btn.textContent = 'TESTING…';
+        report = await previewTests(result, signal);
+        if (signal.aborted || current !== generation || !btn.isConnected) {
+          btn.remove();
+          return;
+        }
+        plan();
+        const output = previewSummary(report);
+        bubble(report.failed ? 'problem' : 'note', output);
+        if (scope.value === 'full') turn.text += '\nLocal test results (data): ' + output.slice(0, 1400);
+        if (!result.changes.length) {
+          btn.remove();
+          return;
+        }
+        btn.disabled = false;
+      }
       btn.textContent =
         'REVIEW ' + result.changes.length + (result.changes.length === 1 ? ' EDIT' : ' EDITS') + ' →';
-      turn.text = reply.summary + ' [Pending review] ' + JSON.stringify(reply.ops).slice(0, 2800);
+      turn.text += ' [Pending review] ' + JSON.stringify(reply.ops).slice(0, 2800);
     } catch (e) {
       btn.remove();
       turn.text += ' [Not applied. ' + e.message + '] ' + JSON.stringify(reply.ops).slice(0, 2800);
@@ -16985,6 +18064,7 @@ const workshopChat = (() => {
       if (build.drag || drag || sim) return toast('End the drag or stop the preview first.');
       try {
         const ready = plan();
+        ready.report = report;
         assistant.chatReview(reply, ready, (applied) => {
           if (current !== generation) return;
           state(applied ? 'Applied' : 'Discarded');
@@ -17029,7 +18109,8 @@ const workshopChat = (() => {
       const answer = bubble('answer', reply.summary || 'Proposed changes');
       const turn = { role: 'assistant', text: reply.summary };
       turns.push({ role: 'user', text }, turn);
-      if (reply.ops.length) proposal(reply, answer, turn, snapshot, graphId);
+      if (reply.ops.length || reply.tests?.length)
+        await proposal(reply, answer, turn, snapshot, graphId, ctl.signal);
       if (box.hidden || box.classList.contains('folded')) $('#ai').classList.add('chatUnread');
     } catch (e) {
       if (request !== ctl) return;

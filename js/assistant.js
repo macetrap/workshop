@@ -16,7 +16,8 @@ const assistant = (() => {
   };
   const api = WorkshopEdits;
   const scopes = {
-    current: 'Current graph + nearby parts',
+    current: 'Graph, parts, UI + settings',
+    full: 'Entire project + tests',
     selection: 'Selected objects only',
     none: 'No project data',
   };
@@ -31,6 +32,17 @@ const assistant = (() => {
     `${title}<div class="aiTabs"><button id="openDirect">AI CHAT</button>${['create', 'paste', 'connect'].map((t) => `<button data-ai-tab="${t}">${modeNames[t]}</button>`).join('')}</div><div id="aiBody"></div><div class="error" role="alert" id="aiError"></div>`;
   const rawData = (s) => {
     if (s === 'none') return {};
+    if (s === 'full')
+      return {
+        activeTab: tab,
+        currentGraph: graph().owner,
+        selectedNodes: tab === 'logic' ? [...selected] : [],
+        selectedPart: tab === 'build' ? activeObject : null,
+        uiSelection:
+          tab === 'ui' ? { screen: map.hud?.screens?.[screenIndex]?.id, element: elementId } : null,
+        project: clone(map),
+        checks: checks(map).slice(0, 100),
+      };
     const g = graph(),
       choose = s === 'selection',
       ids = selected;
@@ -64,10 +76,99 @@ const assistant = (() => {
       nodes: list.map(({ id, t, x, y, c }) => ({ id, type: t, x, y, config: c })),
       wires: g.wires.filter((w) => incl.has(w.a) && incl.has(w.b)).slice(0, 300),
     };
+    const selectedScreen = tab === 'ui' ? map.hud?.screens?.[screenIndex] : null;
+    const shown = choose
+      ? selectedScreen
+        ? [selectedScreen]
+        : []
+      : [...(map.hud?.screens || [])].sort(
+          (a, b) => Number(b === selectedScreen) - Number(a === selectedScreen),
+        );
+    result.screens = shown.slice(0, 16).map((s) => {
+      const items = choose ? s.els.filter((e) => e.id === elementId) : s.els;
+      const data = {
+        id: s.id,
+        name: s.name,
+        start: s.start,
+        elements: items.slice(0, choose ? 1 : 40).map((e) => {
+          const { id, t, piece, name, x, y, w, h, text, shown, bg, bg_t, color, size, rot, fill, max } = e;
+          return {
+            id,
+            type: piece || t,
+            name,
+            x,
+            y,
+            w,
+            h,
+            text,
+            shown,
+            bg,
+            bg_t,
+            color,
+            size,
+            rot,
+            fill,
+            max,
+          };
+        }),
+      };
+      if (!choose && s.els.length > 40) data.totalElements = s.els.length;
+      return data;
+    });
+    if (selectedScreen) result.uiSelection = { screen: selectedScreen.id, element: elementId };
     if (!choose) {
       result.variables = (map.logic_vars || [])
         .slice(0, 100)
-        .map(({ name, kind, per }) => ({ name, kind, per }));
+        .map(({ name, kind, per, start, min, max }) => ({ name, kind, per, start, min, max }));
+      result.projectName = map.name;
+      result.graphs = map.logic
+        .slice(0, 100)
+        .map((g) => ({ owner: g.owner, nodes: g.nodes.length, wires: g.wires.length }));
+      result.groups = (map.groups || []).slice(0, 100).map(({ id, n, name }) => ({ id, name: n || name }));
+      result.world = map.world;
+      if (map.game) {
+        const {
+          teams,
+          roles,
+          round,
+          sys,
+          gravity,
+          lives,
+          health,
+          gun,
+          melee,
+          respawn_time,
+          friendly,
+          outlines,
+          save,
+          damage,
+          pvp,
+          assign,
+          respawn,
+        } = map.game;
+        result.game = {
+          teams: teams?.slice(0, 32),
+          roles: roles?.slice(0, 32),
+          round,
+          sys,
+          gravity,
+          lives,
+          health,
+          gun,
+          melee,
+          respawn_time,
+          friendly,
+          outlines,
+          save,
+          damage,
+          pvp,
+          assign,
+          respawn,
+        };
+      }
+      result.checks = checks(map)
+        .filter((x) => x.i === gi)
+        .slice(0, 40);
       result.totalParts = map.rows.length;
       result.totalNodes = g.nodes.length;
     }
@@ -82,6 +183,7 @@ const assistant = (() => {
   function context(s = state.scope, compact = false) {
     const obj = rawData(s);
     if (compact && obj.nodes) {
+      obj.screens = obj.screens.slice(0, 3).map((s) => ({ ...s, elements: s.elements.slice(0, 6) }));
       obj.nodes = obj.nodes.slice(0, 15);
       obj.parts = obj.parts.slice(0, 20);
       obj.wires = obj.wires.filter(
@@ -97,6 +199,14 @@ const assistant = (() => {
         compact &&
         ![
           'ev.start',
+          'ev.click',
+          'ui.text',
+          'ui.visible',
+          'ui.hide',
+          'ui.show',
+          'ui.prop',
+          'ui.bar',
+          'ui.bind',
           'ev.key',
           'ev.touch',
           'ev.interact',
@@ -129,7 +239,22 @@ const assistant = (() => {
         ...(ps.length === 1 && ps[0] === 'then' ? {} : { ports: ps }),
       };
     }
-    return { parts: Object.keys(OBJECTS), shapes: api.shapes, materials: values.material.slice(1), nodes };
+    return {
+      parts: Object.keys(OBJECTS),
+      shapes: api.shapes,
+      materials: values.material.slice(1),
+      nodes,
+      gameDefaults: BASE.game,
+      worldDefaults: BASE.world,
+      guns: weapons,
+      melees,
+      uiFields: ELEMENTS.filter((t) => !t.piece || t.piece === 'health').map((t) => [
+        t.t,
+        Object.keys(t)
+          .filter((k) => !['id', 't', 'p', 'piece'].includes(k))
+          .join(' '),
+      ]),
+    };
   }
   function instructions(compact = false) {
     return [
@@ -138,10 +263,16 @@ const assistant = (() => {
       'Add with type and optional unique text ref. Use numeric id for existing items, or an earlier ref string for new ones. Never invent IDs. For editNode or editPart set id and only fields that change. Do not delete unless requested. graph is "current" (default), "world", or a part ID/ref to attach logic. Use the same graph on every node and connection in a chain. Node IDs are scoped to a graph. connect/disconnect from and to are node IDs or refs, port defaults to "then". Events start chains, never wire into an event. Omit x/y for auto placement.',
       'Parts use absolute [x,y,z] in studs, Y up, world ground y=400, normal baseplate top y=401. Position is CENTER. Set position, size and optional rotation in degrees. moveBy is a delta. Color is 6 hex digits. To repeat a part use count (1–100) and step [dx,dy,dz]. For additional copies ref suffixes are _2, _3 etc.',
       'Use config for node fields from defaults, missing ones use defaults. [] defaults means no settings. A target is {"k":"block","id":"ref"} or {"k":"this"} on a part graph. Variables need name, kind (number/text/flag), start and per (boolean). Define variables before use. Keep expressions nested using {"k":"var","n":"score"}, {"k":"math","op":"+","a":5,"b":2}, {"k":"prop","o":"player","p":"health"}.',
+      'UI: addScreen with ref, name and start (boolean, defaults true). addElement with screen ID/ref, ref, type (' +
+        ELEMENTS.map((t) => t.piece || t.t).join(', ') +
+        '), name, x/y normalized 0..1 and w/h in 1280x720 pixels with center anchor. Use text,size,color for text/button; bg hex and bg_t transparency 0..1 for panels and buttons. editElement uses screen and id. Add UI before nodes. UI target is {"s":"screenRef","e":"elementRef"}. Example: {"op":"addNode","type":"ev.click","graph":"world","config":{"target":{"s":"menu","e":"play"}}}. ui.show/ui.hide use config.screen ID/ref.',
+      'Use editGame, editRound, editSystems and editWorld with partial config matching the saved keys. Round timing is in seconds. Teams use name, color, gun, melee and spawns (IDs or earlier refs to spawn parts); set team/role fields on nodes by ID or ref. For editVariable use newName to rename with references, min/max for bounds (null clears). duplicatePart copies one part; extra part settings in config include dm for npc and e for zipline. A graph can also be an owner object {k:"group",id:1}. Create a graph by adding its first node. Screen element config supports its native appearance keys.',
+      'To inspect or test, answer with a summary, ops (empty for no edits) and optional tests array. Tests run on a private single-player preview of the proposed result. Never claim results before testing. ON PLAY starts automatically. Steps use {"action":"key","key":"E","phase":"tap"}, {"action":"click","target":{"s":"menu","e":"play"}}, {"action":"trigger","graph":"world","id":"eventRef"}, {"action":"touch","id":"pad"}, {"action":"answer","value":"a"}, {"action":"wait","seconds":1}. Read or assert with {"action":"variable","name":"score","equals":1}, {"action":"screen","screen":"menu","equals":false}, {"action":"element","target":"label","field":"text"}, {"action":"part","id":"pad","field":"p"}, {"action":"player","field":"health"}. Omit equals for a read. 40 steps, 30 simulated seconds. Report unverified behavior honestly. Never invent events, properties or operation names.',
       'For editPart use either moveBy for a relative translation OR position for an absolute one, never both.',
       'One addPart with count:5 creates all five steps. NEVER repeat that operation. Example: {"op":"addPart","type":"part","name":"Step","size":[6,2,4],"position":[5,402,28],"count":5,"step":[0,2,-4]}.',
       'Example only: ' + JSON.stringify(api.sample),
       'Catalog: ' + JSON.stringify(catalog(compact)),
+      'Never invent continuous mouse coordinates, scripts or unsupported game behavior. Inspect existing graph owners and use supported Workshop operations instead. For game configuration use only documented or existing fields. Full-project context uses native field names (logic, rows, hud, logic_vars).',
       'Before answering: no repeated operations. No placeholder refs. No extra keys. All ops with count already create the entire requested series. Return a JSON object.',
     ].join('\n');
   }
@@ -197,11 +328,22 @@ const assistant = (() => {
   function contextLine() {
     const d = context(state.scope, compactMode());
     const count = (list, word) => list.length + ' ' + word + (list.length === 1 ? '' : 's');
+    if (d.project)
+      return 'Entire project · all graphs, parts, UI, variables, game settings and preview results';
     return d.nodes
       ? [
           count(d.parts, 'part'),
           count(d.nodes, 'node'),
           count(d.wires, 'wire'),
+          ...(d.screens.length
+            ? [
+                count(d.screens, 'screen'),
+                count(
+                  d.screens.flatMap((s) => s.elements),
+                  'element',
+                ),
+              ]
+            : []),
           ...(d.variables ? [count(d.variables, 'variable name')] : []),
         ].join(' · ')
       : 'Only your request and the edit guide';
@@ -516,6 +658,27 @@ const assistant = (() => {
         .map((w) => '#' + w.id + ' · ' + w.text)
         .join('\n');
     const apply = $('#aiApply');
+    if (result.tests?.length) {
+      const report = document.createElement('pre');
+      report.className = 'aiTestReport';
+      report.textContent = 'Testing a private copy…';
+      warning.before(report);
+      const display = (r) => {
+        report.textContent = previewSummary(r);
+        report.classList.toggle('failed', !!r.failed);
+      };
+      if (result.report) display(result.report);
+      else
+        previewTests(result)
+          .then(display)
+          .catch(() => (report.textContent = 'Could not run the preview.'));
+      if (!result.changes.length) {
+        apply.hidden = true;
+        $('.aiReviewTitle h3').textContent = 'TEST RESULTS';
+        $('#aiCancel').textContent = 'CLOSE';
+        $('.aiNote').textContent = 'This preview does not change your map.';
+      }
+    }
     if (removals.length) {
       const label = document.createElement('label'),
         box = document.createElement('input');
@@ -645,6 +808,15 @@ const assistant = (() => {
         active();
         return instructions();
       },
+      async test(input) {
+        active();
+        if (scope !== 'full') throw Error('Testing through an external agent needs Entire project + tests.');
+        const plan = api.plan(input);
+        if (!plan.tests.length) throw Error('Supply test steps.');
+        const report = await previewTests(plan, ctl.signal);
+        active();
+        return report;
+      },
       propose(input) {
         active();
         if (build.drag || drag || sim || state.pending || (!shade.hidden && !$('#aiBody')))
@@ -666,6 +838,7 @@ const assistant = (() => {
         }
       },
     };
+    if (scope !== 'full') delete tools.test;
     window.RedlinerStudio = Object.freeze(tools);
     $('#ai').classList.add('agentOn');
     const mc = document.modelContext || navigator.modelContext;
@@ -683,12 +856,26 @@ const assistant = (() => {
         empty,
       ],
       [
+        'test',
+        'Simulate test steps on an isolated copy. Requires entire project access.',
+        {
+          type: 'object',
+          properties: {
+            ops: { type: 'array', items: { type: 'object' } },
+            tests: { type: 'array', items: { type: 'object' } },
+          },
+          required: ['ops', 'tests'],
+          additionalProperties: false,
+        },
+      ],
+      [
         'propose',
         'Propose a Redliner Workshop edit for user review. Read the guide first. Never click Apply for the user.',
         {
           type: 'object',
           properties: {
             summary: { type: 'string' },
+            tests: { type: 'array', items: { type: 'object' } },
             ops: {
               type: 'array',
               items: {
@@ -708,6 +895,7 @@ const assistant = (() => {
     ];
     try {
       for (const [key, description, inputSchema] of entries) {
+        if (key === 'test' && scope !== 'full') continue;
         active();
         await mc.registerTool(
           {
@@ -717,7 +905,7 @@ const assistant = (() => {
             annotations: { readOnlyHint: key !== 'propose' },
             async execute(input) {
               try {
-                return { content: [{ type: 'text', text: JSON.stringify(tools[key](input)) }] };
+                return { content: [{ type: 'text', text: JSON.stringify(await tools[key](input)) }] };
               } catch (e) {
                 return { isError: true, content: [{ type: 'text', text: e.message }] };
               }
@@ -747,9 +935,11 @@ const assistant = (() => {
   function editSelection() {
     state.scope = 'selection';
     state.goal =
-      tab === 'build'
-        ? 'Edit part #' + activeObject + ' to '
-        : 'Edit selected ' + (selected.size === 1 ? 'node #' + [...selected][0] : 'nodes') + ' to ';
+      tab === 'ui'
+        ? 'Edit the selected UI element to '
+        : tab === 'build'
+          ? 'Edit part #' + activeObject + ' to '
+          : 'Edit selected ' + (selected.size === 1 ? 'node #' + [...selected][0] : 'nodes') + ' to ';
     if (workshopChat.connected()) return workshopChat.selection(state.goal);
     open();
     $('#aiGoal')?.focus();

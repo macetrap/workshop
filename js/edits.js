@@ -24,16 +24,22 @@ const WorkshopEdits = (() => {
   };
   const shapes = ['Block', 'Wedge', 'CornerWedge', 'Ball', 'Cylinder'];
   const fields = {
-    addPart: 'ref type name position size rotation shape color material count step',
-    editPart: 'id name position size rotation shape color material moveBy',
+    ...hudFields,
+    ...projectFields,
+    addGraph: 'graph',
+    deleteGraph: 'graph',
+    duplicatePart: 'id ref name position moveBy size rotation shape color material config',
+    addPart: 'ref type name position size rotation shape color material count step config',
+    editPart: 'id name position size rotation shape color material moveBy config',
     deletePart: 'id',
     addNode: 'graph ref type x y config',
     editNode: 'graph id x y config',
     deleteNode: 'graph id',
     connect: 'graph from to port',
     disconnect: 'graph from to port',
-    addVariable: 'name kind start per',
-    editVariable: 'name start per',
+    addVariable: 'name kind start per min max',
+    editVariable: 'name newName kind start per min max',
+    deleteVariable: 'name',
   };
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
   function check(ok, message) {
@@ -86,9 +92,14 @@ const WorkshopEdits = (() => {
       throw Error('Expected a JSON object with an ops list. Paste the complete response without commentary.');
     }
     clean(data);
+    if (data?.tests !== undefined)
+      check(Array.isArray(data.tests) && data.tests.length <= 40, 'Use up to 40 local test steps.');
     if (Array.isArray(data)) data = { ops: data };
     check(
-      obj(data) && Array.isArray(data.ops) && data.ops.length && data.ops.length <= MAX_OPS,
+      obj(data) &&
+        Array.isArray(data.ops) &&
+        (data.ops.length || data.tests?.length) &&
+        data.ops.length <= MAX_OPS,
       'Supply 1–240 operations in ops.',
     );
     check(data.summary === undefined || typeof data.summary === 'string', 'Summary must be text.');
@@ -99,8 +110,12 @@ const WorkshopEdits = (() => {
     return (x.k === 'block' && x.id === id) || Object.values(x).some((v) => usesBlock(v, id));
   }
   function canRemove(m, id) {
-    return !m.logic.some(
-      (g) => (g.owner?.k === 'block' && g.owner.id === id) || g.nodes.some((n) => usesBlock(n.c, id)),
+    return (
+      !m.game?.spawns?.includes(id) &&
+      !m.game?.teams?.some((t) => t.spawns?.includes(id)) &&
+      !m.logic.some(
+        (g) => (g.owner?.k === 'block' && g.owner.id === id) || g.nodes.some((n) => usesBlock(n.c, id)),
+      )
     );
   }
   function plan(input) {
@@ -137,7 +152,15 @@ const WorkshopEdits = (() => {
     }
     function resolveGraph(key, create = false) {
       if (key === undefined || key === 'current') return current;
-      const owner = key === 'world' ? { k: 'world' } : { k: 'block', id: part(key).id };
+      let owner;
+      if (key === 'world' || key?.k === 'world') owner = { k: 'world' };
+      else if (key?.k === 'group') {
+        check(
+          m.groups?.some((x) => x.id === key.id),
+          'Unknown group.',
+        );
+        owner = { k: 'group', id: key.id };
+      } else owner = { k: 'block', id: part(key?.k === 'block' ? key.id : key).id };
       let g = m.logic.find((g) => g.owner.k === owner.k && g.owner.id === owner.id);
       if (!g && create) {
         g = { id: nextId(m.logic), owner, nodes: [], wires: [], notes: [], frames: [] };
@@ -191,8 +214,46 @@ const WorkshopEdits = (() => {
       if (o.step !== undefined) r.p = vector(o.step, 'step').map((x, i) => rounded(r.p[i] + x * index));
       vector(r.p, 'position');
       if (Array.isArray(r.e)) r.e = r.e.map((x, i) => rounded(x + r.p[i] - old[i]));
+      if (o.config !== undefined) {
+        check(obj(o.config), 'Use config for additional part properties.');
+        for (const [k, v] of Object.entries(o.config)) {
+          check(
+            !['id', 't', 'p', 's', 'r', 'n', 'c', 'm', 'sh'].includes(k),
+            'Use the named transform fields for ' + k + '.',
+          );
+          if (k === 'e' && r.t === 'zipline') r.e = vector(v, 'end');
+          else if (k === 'dm' && r.t === 'npc') {
+            check(typeof v === 'boolean', 'dm must be boolean.');
+            r.dm = v;
+          } else {
+            const prior = r[k] ?? OBJECTS[r.t]?.[k];
+            check(
+              Object.hasOwn(r, k) || Object.hasOwn(OBJECTS[r.t] || {}, k),
+              'Unknown part property ' + k + '.',
+            );
+            check(
+              ['boolean', 'string', 'number'].includes(typeof prior) && typeof v === typeof prior,
+              'Check part property ' + k + '.',
+            );
+            if (typeof v === 'number') number(v, k);
+            r[k] = v;
+          }
+        }
+      }
     }
     function editPart(o) {
+      if (o.op === 'duplicatePart') {
+        check(++added <= 300, 'Too many parts.');
+        const r = clone(part(o.id));
+        r.id = nextPart++;
+        transform(r, o);
+        bind(o.ref, r.id, parts);
+        rows.set(r.id, r);
+        m.rows.push(r);
+        partIds.add(r.id);
+        record('Parts', 'Duplicate part as #' + r.id, r);
+        return;
+      }
       if (o.op === 'addPart') {
         const t = o.type ?? 'part',
           count = o.count ?? 1;
@@ -256,10 +317,36 @@ const WorkshopEdits = (() => {
         add ? !existing : existing,
         add ? 'Variable ' + o.name + ' already exists.' : 'No variable ' + o.name + '.',
       );
-      const kind = add ? (o.kind ?? 'number') : existing.kind;
+      check(!/[{}]/.test(o.name), 'Variable names cannot contain braces.');
+      if (o.op === 'deleteVariable') {
+        check(!variableReferences(m, o.name), 'Remove references to ' + o.name + ' before deleting it.');
+        m.logic_vars.splice(m.logic_vars.indexOf(existing), 1);
+        record('Variables', 'Remove ' + o.name, existing, true);
+        return;
+      }
+      const kind = o.kind ?? existing?.kind ?? 'number';
       check(['number', 'text', 'flag'].includes(kind), 'Choose number, text or flag.');
       const v = existing || { name: o.name, kind, start: kind === 'text' ? '' : 0, per: false },
         prev = clone(v);
+      if (o.newName !== undefined && o.newName !== o.name) {
+        name(o.newName);
+        check(!/[{}]/.test(o.newName) && !variable(o.newName), 'Use a unique variable name without braces.');
+        variableReferences(m, o.name, o.newName);
+        v.name = o.newName;
+      }
+      if (v.kind !== kind) {
+        v.kind = kind;
+        v.start = kind === 'text' ? '' : 0;
+        delete v.min;
+        delete v.max;
+      }
+      for (const bound of ['min', 'max'])
+        if (o[bound] !== undefined) {
+          check(kind === 'number', 'Only numbers have bounds.');
+          if (o[bound] === null) delete v[bound];
+          else v[bound] = number(o[bound], bound);
+        }
+      check((v.min ?? -Infinity) <= (v.max ?? Infinity), 'Minimum exceeds maximum.');
       if (o.start !== undefined) v.start = o.start;
       if (o.per !== undefined) v.per = o.per;
       check(typeof v.per === 'boolean', 'per must be true or false.');
@@ -276,6 +363,8 @@ const WorkshopEdits = (() => {
       if (add || !same(prev, v))
         record('Variables', (add ? 'Add ' : 'Edit ') + o.name, add ? v : { before: prev, after: v });
     }
+    const settings = projectTransaction(m, { check, number, name, bind, record, part, obj, variable });
+    const ui = hudTransaction(m, { check, number, name, bind, record });
     function resolveValue(v) {
       if (!v || typeof v !== 'object') return;
       if (v.k === 'block') v.id = part(v.id).id;
@@ -307,6 +396,8 @@ const WorkshopEdits = (() => {
           Object.hasOwn(def, k) || Object.hasOwn(n.c, k),
           'Unknown ' + n.t + ' field ' + k + '. Check the catalog.',
         );
+        v = ui.resolve(n.t, k, v);
+        if ((k === 'team' || k === 'role') && v !== 0) v = settings.member(k, v).id;
         const x = def[k] ?? n.c[k];
         check(v !== null, 'Empty value for ' + k + '.');
         if (Array.isArray(x)) {
@@ -401,6 +492,8 @@ const WorkshopEdits = (() => {
       if (o.x !== undefined) n.x = number(o.x, 'x');
       if (o.y !== undefined) n.y = number(o.y, 'y');
       config(n, o.config);
+      if (add && n.t === 'ev.click') ui.resolve(n.t, 'target', n.c.target);
+      if (add && ['ui.show', 'ui.hide'].includes(n.t)) ui.resolve(n.t, 'screen', n.c.screen);
       if (add || !same(prev, n)) {
         ids.add(n.id);
         record(
@@ -422,7 +515,23 @@ const WorkshopEdits = (() => {
             k === 'op' || keys.includes(k),
             'Unexpected ' + k + ' in ' + o.op + '. Allowed: ' + fields[o.op] + '.',
           );
-        if (o.op.endsWith('Part')) editPart(o);
+        if (Object.hasOwn(projectFields, o.op)) settings.edit(o);
+        else if (o.op === 'addGraph') {
+          const count = m.logic.length;
+          focusGraph = resolveGraph(o.graph, true);
+          check(m.logic.length > count, 'That graph already exists.');
+          record('Graphs', 'Create ' + ownerName(focusGraph.owner, m) + ' graph', focusGraph.owner);
+        } else if (o.op === 'deleteGraph') {
+          const g = resolveGraph(o.graph);
+          check(
+            g !== current && g.owner.k !== 'world',
+            'Switch away from this graph first. Keep the world graph.',
+          );
+          m.logic.splice(m.logic.indexOf(g), 1);
+          if (focusGraph === g) focusGraph = current;
+          record('Graphs', 'Remove graph and ' + g.nodes.length + ' nodes', g, true);
+        } else if (Object.hasOwn(hudFields, o.op)) ui.edit(o);
+        else if (o.op.endsWith('Part')) editPart(o);
         else if (o.op.endsWith('Variable')) editVariable(o);
         else editLogic(o);
       } catch (e) {
@@ -432,7 +541,25 @@ const WorkshopEdits = (() => {
     validate(m);
     const after = JSON.stringify(m);
     check(new TextEncoder().encode(after).length <= MAX, 'Edited project is too large.');
-    check(before !== after && changes.length, 'This plan makes no changes.');
+    check(
+      (before !== after && changes.length) || (!data.ops.length && data.tests?.length),
+      'This plan makes no changes.',
+    );
+    const tests = (data.tests || []).map((t) => {
+      check(obj(t), 'Invalid test step.');
+      if (t.action === 'click' || t.action === 'element')
+        t.target = ui.resolve(t.action === 'click' ? 'ev.click' : 'ui.text', 'target', t.target);
+      if (t.action === 'screen') t.screen = ui.resolve('ui.show', 'screen', t.screen);
+      if (t.action === 'part' || t.action === 'touch') t.id = part(t.id).id;
+      if (t.action === 'trigger') {
+        const g = resolveGraph(t.graph),
+          n = findNode(g, t.id);
+        check(isEvent(n.t), 'Trigger needs an event node.');
+        t.graph = m.logic.indexOf(g);
+        t.id = n.id;
+      }
+      return t;
+    });
     const existing = new Set(checks(map).map((x) => JSON.stringify(x)));
     const warnings = checks(m).filter((x) => !existing.has(JSON.stringify(x)));
     const bad = warnings.find((w) =>
@@ -442,16 +569,19 @@ const WorkshopEdits = (() => {
     return {
       before,
       m,
+      tests,
       changes,
       warnings,
       summary: data.summary || '',
       partIds,
       touched,
-      focusGraph,
+      focusGraph: focusGraph ?? (m.logic.indexOf(current) !== gi ? current : null),
+      uiFocus: ui.focus,
       initialGraph: gi,
     };
   }
   function apply(result) {
+    check(result.changes.length, 'Tests do not change your project.');
     check(
       JSON.stringify(map) === result.before && gi === result.initialGraph,
       'The project changed. Review the edits again.',
@@ -468,6 +598,20 @@ const WorkshopEdits = (() => {
     selected = new Set(changedNodes.map((n) => n.id));
     tab =
       rows.length && (!result.focusGraph || tab === 'build') ? 'build' : result.focusGraph ? 'logic' : tab;
+    if (
+      !rows.length &&
+      !result.focusGraph &&
+      result.changes.some((x) => ['Teams', 'Roles', 'Settings'].includes(x.area))
+    )
+      tab = 'game';
+    if (result.uiFocus) {
+      screenIndex = Math.max(0, map.hud.screens.indexOf(result.uiFocus));
+      elementId = null;
+      tab = 'ui';
+    } else if (!map.hud?.screens?.[screenIndex]) {
+      screenIndex = 0;
+      elementId = null;
+    }
     sceneReady = false;
     build.focusGraph = tab === 'build' ? result.focusGraph : null;
     renderAll(tab === 'logic');

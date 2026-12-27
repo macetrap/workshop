@@ -2704,3 +2704,111 @@ body.running #corners .bar:first-child {
 #planUsage {
   margin: 0 0 10px;
 }
+
+#workshopChat.sized:not(.folded) {
+  width: min(var(--chatWidth), calc(100vw - 8px));
+  height: min(var(--chatHeight), calc(100dvh - 8px));
+}
+#workshopChat.sized #chatBody {
+  height: auto;
+  flex: 1;
+}
+#workshopChat.sized #chatKeyPage,
+#workshopChat.sized #planPage {
+  flex: 1;
+  min-height: 0;
+}
+.chatResize {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+  user-select: none;
+}
+.folded .chatResize {
+  display: none;
+}
+.chatResize.n,
+.chatResize.s {
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.chatResize.w,
+.chatResize.e {
+  top: 14px;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+.chatResize.n,
+.chatResize.nw,
+.chatResize.ne {
+  top: 0;
+}
+.chatResize.s,
+.chatResize.sw,
+.chatResize.se {
+  bottom: 0;
+}
+.chatResize.w,
+.chatResize.sw,
+.chatResize.nw {
+  left: 0;
+}
+.chatResize.e,
+.chatResize.ne,
+.chatResize.se {
+  right: 0;
+}
+.chatResize.se,
+.chatResize.nw,
+.chatResize.ne,
+.chatResize.sw {
+  width: 17px;
+  height: 17px;
+  cursor: nwse-resize;
+}
+.chatResize.ne,
+.chatResize.sw {
+  cursor: nesw-resize;
+}
+.chatResize.se,
+.chatResize.sw {
+  background: linear-gradient(
+    135deg,
+    transparent 0 45%,
+    #929ba8 46% 51%,
+    transparent 52% 60%,
+    #929ba8 61% 67%,
+    transparent 68%
+  );
+}
+.chatResize.sw {
+  transform: scaleX(-1);
+}
+.chatFoot {
+  margin: 0 5px;
+}
+#workshopChat.sized .chatIntro {
+  margin: auto 2px;
+}
+#workshopChat.sized #modelMenu {
+  max-width: 450px;
+}
+.aiTestReport {
+  margin: 8px 0 10px;
+  background: #ecf7f1;
+  color: #205744;
+  font: 500 13px/1.5 RC;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 175px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 7px;
+}
+.aiTestReport.failed {
+  background: #fff0ef;
+  color: #9e2534;
+}
