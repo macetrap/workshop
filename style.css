@@ -2887,3 +2887,59 @@ body.running #corners .bar:first-child {
   background: #fff0ef;
   color: #9e2534;
 }
+
+/* Browser project library */
+#projects.linked i { color: var(--yellow); }
+#projects.saveError, #saved.saveError { color: #ed536b; }
+#dialog.libraryDialog { width: min(94vw, 620px); }
+.libraryBody { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.libCurrent {
+  border: 1px solid var(--line);
+  background: var(--wash);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.libCurrent strong { display:block; font-size:19px; margin:1px 0 10px; overflow-wrap:anywhere; }
+.libHeading, #libForm, .libRow, .libActions, .libEdit {
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.libHeading, .libRow { justify-content:space-between; }
+.libHeading .micro { color: #596272; letter-spacing:.065em; }
+.libHeading button, .libActions button, .libEdit button { padding: 0 9px; height: 29px; font-size:11px; }
+#libBackup { padding:0; background:transparent; color:#485364; }
+.libraryBody button:hover:not(:disabled) { filter:brightness(.94); }
+#libForm input, .libEdit input, .libEdit span, .libInfo { flex:1; min-width:0; }
+#libForm input, #libForm button, #libSearch { height:35px; }
+#libStatus, .libFoot, .libInfo small { font-size:13px; color:#596270; line-height:1.35; }
+#libStatus { margin-top:8px; }
+#libStatus.error { color:#ad2034; }
+#libList {
+  max-height: min(37vh, 355px);
+  overflow:auto;
+  border-block:1px solid var(--line);
+  padding:12px 0;
+  color:var(--muted);
+}
+#libList:has(.libRow) { padding:0; }
+.libRow { padding:12px 2px; color:var(--ink); }
+.libRow + .libRow { border-top:1px solid #e3e6ea; }
+.libInfo strong, .libInfo small { display:block; overflow-wrap:anywhere; }
+.libInfo strong { margin-bottom:3px; font-size:16px; }
+.libActions .libOpen:disabled { color:#544300; background:#fff0a1; opacity:1; }
+.libEdit { width:100%; flex-wrap:wrap; overflow-wrap:anywhere; }
+.libEdit span { flex-basis:100%; font-weight:600; }
+.libEdit button:first-of-type { margin-left:auto; }
+@media(max-width:1400px) { #projects span { display:none; } }
+@media(max-width:1150px) { header .filebar button {padding:0 6px;} }
+@media(max-width:540px) {
+  #dialog.libraryDialog { padding:16px; }
+  .libRow {align-items:stretch; flex-direction:column;}
+  .libActions button {flex:1;}
+  .libCurrent {padding:10px;}
+  #libForm button {font-size:11px; padding:0 9px;}
+  .libEdit input {flex-basis:100%;}
+}
+@media(max-width:475px) { header .filebar button {padding:0 3px;} }
+@media(max-width:380px) { header #projects {display:none;} }

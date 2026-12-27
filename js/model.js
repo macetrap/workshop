@@ -150,22 +150,7 @@ function changed() {
 }
 function saveNow() {
   clearTimeout(saveTimer);
-  try {
-    localStorage.setItem(
-      STORE,
-      JSON.stringify({
-        map,
-        gi,
-        view: sim ? sim.oldView : view,
-        dirty,
-        original: sourceJSON === JSON.stringify(map) ? original : '',
-      }),
-    );
-    $('#saved').textContent = 'SAVED';
-  } catch {
-    $('#saved').textContent = 'UNSAVED';
-    $('#saved').title = 'Storage unavailable. Export a project JSON to keep a copy.';
-  }
+  return projects.save();
 }
 function travel(back) {
   if (tab === 'build') cancelBuild();
@@ -215,7 +200,9 @@ function openGraph(o) {
   }
   switchGraph(i);
 }
-function install(m, code = '', label = '') {
+function install(m, code = '', label = '', saved = null) {
+  clearTimeout(saveTimer);
+  projects.detach();
   projectRevision++;
   assistant.reset();
   build.focusGraph = null;
@@ -225,7 +212,11 @@ function install(m, code = '', label = '') {
   map = m;
   gi = map.logic.findIndex((g) => g.nodes.length > 0);
   if (gi < 0) gi = 0;
-  dirty = false;
+  if (saved) {
+    gi = clamp(saved.draft.gi || 0, 0, map.logic.length - 1);
+    if (saved.draft.view) view = saved.draft.view;
+  }
+  dirty = !!saved?.draft.dirty;
   original = code;
   sourceJSON = code ? JSON.stringify(m) : '';
   undo = [];
@@ -235,8 +226,9 @@ function install(m, code = '', label = '') {
   activeObject = elementId = null;
   screenIndex = 0;
   resetStage();
-  renderAll(true);
-  saveNow();
+  renderAll(!saved?.draft.view || view.fit);
+  if (saved) projects.bind(saved.entry, saved.data);
+  else saveNow();
   if (label) toast(label);
 }
 // Reject dangerous sizes before handing an untrusted frame to the WASM allocator.

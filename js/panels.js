@@ -1062,13 +1062,14 @@ function confirmBox(title, text, action, label = 'CONTINUE') {
 function replaceMap(m, code = '') {
   const count = m.logic.reduce((a, g) => a + g.nodes.length, 0);
   const run = () => install(m, code, 'Opened ' + (m.name || 'project') + ' · ' + count + ' nodes');
+  if (projects.active()) return projects.leave(run);
   if (dirty || undo.length || $('#saved').textContent === 'UNSAVED')
     confirmBox(
       'OPEN ' + (m.name || 'PROJECT'),
       count +
         ' nodes in ' +
         m.logic.length +
-        ' graph(s). This replaces the current browser draft. Export your current project first if you need to keep it.',
+        ' graph(s). This replaces the current browser draft. Cancel and use Projects to save this draft first if you want to keep it.',
       run,
       'OPEN',
     );

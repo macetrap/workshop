@@ -1,5 +1,6 @@
 'use strict';
 const paths = {
+  folder: 'M2 6a2 2 0 012-2h5l2.5 3H20a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2Z M2 10h20',
   spark: 'M10 3 12.6 10 20 13 12.6 15.7 10 23 7.3 15.7 1 13 7.3 10Z M19 1v6m-3-3h6',
   up: 'M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5',
   down: 'M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5',
@@ -23,8 +24,7 @@ function renderAll(fit = false) {
   for (const id of ['canvas', 'corners', 'owner', 'tools']) $('#' + id).hidden = !logic;
   other.hidden = logic;
   hud.hidden = tab !== 'ui';
-  $('#project').textContent = upper(map.name || 'UNTITLED');
-  document.title = (map.name || 'Untitled') + ' · Redliner Studio';
+  projects.updateTitle();
   if (logic) {
     if (build.focusGraph === graph()) {
       fit = true;
@@ -54,9 +54,10 @@ function focusCanvas() {
 }
 function projectMenu() {
   menu(...anchor($('#brand')), [
-    [upper(map.name || 'Untitled'), null],
+    [upper(projects.active()?.title || map.name || 'Untitled'), null],
+    ['Projects · Save and open', projects.show],
     [
-      'Rename project',
+      projects.active() ? 'Rename Redliner map' : 'Rename project',
       () =>
         modalValue('PROJECT NAME', map.name || '', (name) => {
           modify(() => (map.name = name.trim() || 'UNTITLED'), false);
@@ -188,6 +189,7 @@ $('#ai').onclick = assistant.launch;
 $('#brand').onclick = $('#project').onclick = projectMenu;
 $('#undo').onclick = () => travel(true);
 $('#redo').onclick = () => travel(false);
+$('#projects').onclick = projects.show;
 $('#import').onclick = importBox;
 $('#export').onclick = exportBox;
 $('#owner').onclick = graphMenu;
@@ -385,11 +387,19 @@ window.addEventListener('resize', () => {
   if (tab === 'ui') paintHud();
   if (sim?.scene) paintRun(sim);
 });
-function boot() {
+async function boot() {
   icons();
   let stored;
   try {
     stored = JSON.parse(localStorage.getItem(STORE));
+    if (stored?.library) {
+      document.body.inert = true;
+      try {
+        stored = await projects.restore(stored);
+      } finally {
+        document.body.inert = false;
+      }
+    }
     if (stored) {
       map = validate(stored.map);
       gi = clamp(stored.gi || 0, 0, map.logic.length - 1);
@@ -399,11 +409,13 @@ function boot() {
       sourceJSON = original ? JSON.stringify(map) : '';
     }
   } catch {
+    projects.detach();
     stored = null;
   }
   if (!stored) map = starter();
   renderAll(!stored || view.fit);
-  $('#saved').textContent = stored ? 'SAVED' : '';
+  if (projects.active()) saveNow();
+  else $('#saved').textContent = stored ? 'SAVED' : '';
   document.fonts.ready.then(() => {
     measure();
     drawWires();

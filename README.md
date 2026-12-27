@@ -28,6 +28,14 @@ Workshop stops a request after four minutes without incoming data from ChatGPT o
 
 Local and hosted versions have separate autosaves. Export your project from one and import it in the other to move a map. The public GitHub Pages editor offers a download and separate API-key mode. ChatGPT plan requests run only in the local edition.
 
+## Save and open projects
+
+Choose **Projects** (folder beside Import, also in the R menu). Give the current draft a name and select **Save project**. Workshop autosaves later edits to this named project. **Save As** starts a separate copy. The name in the library is separate from the name inside the Redliner map, so organizing a library does not change exported map data.
+
+Use **Open** to switch projects, **Rename** to change a library name, or **Delete** to remove a save after confirmation. Deleting the current save leaves its map open as a draft. **New project** and **Import** start a separate draft. The library keeps the complete map, selected graph and graph view. Chat messages, credentials and undo history are excluded. If another tab has changed a save, use **Save As** to keep both copies.
+
+Projects live in this browser profile on this device. The hosted editor, local ChatGPT launcher and offline files have separate storage. Private browsing, clearing site data or browser storage limits can remove saves. Use **Download JSON** for backups or to move projects between devices. **Ctrl+S** still opens Redliner export.
+
 ## Build by dragging
 
 Open **Build** and select a part. Use **+ Object** in the bottom toolbar to choose a shape and click in the scene to place it. **Quick Add** in the list places an object near the center of the view.
