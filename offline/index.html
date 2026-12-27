@@ -2285,10 +2285,33 @@ body.running #corners .bar:first-child {
   display: block;
   margin-top: 10px;
 }
+.chatProgress::before, .chatDraft::before {
+  display: block;
+  margin-bottom: 4px;
+  font: 700 11px/1.2 RC;
+  letter-spacing: .055em;
+  color: #586273;
+}
+.chatProgress::before { content: 'CHATGPT UPDATE'; }
+.chatDraft::before { content: 'DRAFT REPLY'; }
+.chatProgress {
+  border-left: 3px solid #efc900;
+  color: #414a58;
+}
 #chatActivity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   padding: 6px 15px;
   color: #6a5b1c;
   font-weight: 650;
+}
+#chatActivity[hidden] { display: none; }
+#chatActivity span {
+  color: #576376;
+  font: 500 13px/1.35 RC;
+  font-variant-numeric: tabular-nums;
 }
 #chatCompose {
   border-top: 1px solid #d8dce3;
@@ -17797,20 +17820,72 @@ const workshopChat = (() => {
     hide();
     assistant.open();
   };
-  let activityTimer, activityLabel;
+  let activityTimer, activityLabel, live;
+  function showUpdate(message) {
+    const labels = {
+      waiting: 'Waiting for ChatGPT',
+      working: 'ChatGPT connected',
+      queued: 'Queued by ChatGPT',
+      accepted: 'Request received',
+      reasoning: 'Reasoning started',
+      updating: 'Sending update',
+      writing: 'Writing reply',
+    };
+    if (!live || !Object.hasOwn(labels, message.phase)) return;
+    activityLabel = labels[message.phase];
+    live.event = message.lastEvent || 0;
+    live.chars = message.chars || 0;
+    live.tick();
+    const text = message.note || message.preview;
+    if (typeof text !== 'string' || keyPattern.test(text) || text.includes(credential)) return;
+    const key = message.note ? message.index : 'draft';
+    let el = live.items.get(key);
+    const follow = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 48;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'chatBubble ' + (message.note ? 'chatProgress' : 'chatDraft');
+      el.setAttribute('aria-live', 'off');
+      el.setAttribute('aria-busy', 'true');
+      live.items.set(key, el);
+      thread.append(el);
+    }
+    el.textContent = text;
+    if (follow) scroll();
+  }
+  function finishUpdates() {
+    if (!live) return;
+    live.items.get('draft')?.remove();
+    for (const item of live.items.values()) item.removeAttribute('aria-busy');
+    live = null;
+  }
   function busy(on) {
     clearInterval(activityTimer);
     const activity = $('#chatActivity');
     activity.hidden = !on;
     activity.textContent = '';
+    finishUpdates();
     if (on) {
+      const label = document.createElement('strong'),
+        detail = document.createElement('span');
+      detail.setAttribute('aria-live', 'off');
+      activity.append(label, detail);
       const start = Date.now();
       activityLabel = localPlan ? 'Waiting for ChatGPT' : 'Thinking…';
       const tick = () => {
-        const seconds = Math.floor((Date.now() - start) / 1000);
-        activity.textContent =
-          activityLabel + ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        const now = Date.now();
+        const seconds = Math.floor((now - start) / 1000);
+        if (label.textContent !== activityLabel) label.textContent = activityLabel;
+        const parts = [Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')];
+        if (live) {
+          if (live.chars) parts.push(live.chars.toLocaleString() + ' chars');
+          if (live.event) {
+            const age = Math.max(0, Math.floor((now - live.event) / 1000));
+            parts.push(age < 2 ? 'Updated just now' : 'Last update ' + age + 's ago');
+          } else if (seconds >= 5) parts.push('No model update yet');
+        }
+        detail.textContent = parts.join(' · ');
       };
+      if (localPlan) live = { items: new Map(), tick };
       tick();
       activityTimer = setInterval(tick, 1000);
     }
@@ -17921,7 +17996,6 @@ const workshopChat = (() => {
     if (!response.headers.get('content-type')?.startsWith('application/x-ndjson')) return response.json();
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    const labels = { waiting: 'Waiting for ChatGPT', working: 'ChatGPT connected', writing: 'Writing reply' };
     let buffer = '';
     try {
       while (true) {
@@ -17937,7 +18011,7 @@ const workshopChat = (() => {
           const message = JSON.parse(line);
           if (message.error) throw Error(message.error);
           if (typeof message.result === 'string') return message;
-          if (Object.hasOwn(labels, message.phase)) activityLabel = labels[message.phase];
+          showUpdate(message);
         }
       }
     } finally {
@@ -18157,6 +18231,7 @@ const workshopChat = (() => {
       clearTimeout(timeout);
       if (JSON.stringify(reply).includes(credential))
         throw Error('Reply hidden because it contained a credential.');
+      finishUpdates();
       const answer = bubble('answer', reply.summary || 'Proposed changes');
       const turn = { role: 'assistant', text: reply.summary };
       turns.push({ role: 'user', text }, turn);
@@ -18284,6 +18359,11 @@ const workshopChat = (() => {
       reset();
       status();
       open();
+      if (!info.liveUpdates)
+        bubble(
+          'note',
+          'To see live ChatGPT updates, save your map, sign out and restart Start ChatGPT.cmd. Reloading the tab alone keeps the old launcher running.',
+        );
       if (info.welcome) {
         modal(
           'You’re using your ChatGPT plan',

@@ -187,11 +187,51 @@ async function models(s) {
   if (!result.length) fail('No models were listed for this ChatGPT plan. Check your account and reconnect.');
   return result;
 }
+// Only preview the leading human-readable field. Never send the ops payload
+// until a completed response has been received.
+function previewSummary(text) {
+  const prefix = /^\s*\{\s*"summary"\s*:\s*"/.exec(text);
+  if (!prefix) return '';
+  const start = prefix[0].length;
+  let end = start;
+  while (end < text.length && end - start < 2048 && text[end] !== '"') {
+    const step = text[end] !== '\\' ? 1 : text[end + 1] === 'u' ? 6 : 2;
+    if (end + step > text.length) break;
+    end += step;
+  }
+  try {
+    return JSON.parse('"' + text.slice(start, end) + '"');
+  } catch {
+    return '';
+  }
+}
+
 async function complete(res, progress) {
   // Never expose partial edits. Require the terminal Responses event.
   let buffer = '',
     size = 0,
-    delta = '';
+    delta = '',
+    phase = 'working',
+    lastEvent = 0,
+    lastPreview = '';
+  const notes = new Map();
+  const textOf = (item) =>
+    (item.content || [])
+      .filter((p) => p.type === 'output_text')
+      .map((p) => p.text)
+      .join('');
+  function update(next, details) {
+    phase = next;
+    lastEvent = Date.now();
+    progress(phase, lastEvent, delta.length, details);
+  }
+  function note(index, text) {
+    if (notes.size >= 8 && !notes.has(index)) return;
+    const value = text.slice(0, 1000);
+    if (notes.get(index) === value) return;
+    notes.set(index, value);
+    if (value.trim() && !/^\s*[\[{]/.test(value)) update('updating', { note: value, index });
+  }
   const decoder = new TextDecoder();
   function event(line) {
     if (!line.startsWith('data:')) return;
@@ -204,9 +244,33 @@ async function complete(res, progress) {
     } catch {
       fail('ChatGPT returned a damaged reply. Please try again.');
     }
-    if (e?.type === 'response.output_text.delta' && typeof e.delta === 'string') {
+    if (!e) return;
+    const index = Number.isInteger(e.output_index) ? e.output_index : 0;
+    if (e.type === 'response.created' || e.type === 'response.in_progress') update('accepted');
+    if (e.type === 'response.queued') update('queued');
+    if (e.type === 'response.output_item.added') {
+      if (e.item?.type === 'reasoning') update('reasoning');
+      if (e.item?.type === 'message' && e.item.phase === 'commentary') note(index, '');
+    }
+    if (
+      e.type === 'response.output_item.done' &&
+      e.item?.type === 'message' &&
+      e.item.phase === 'commentary'
+    ) {
+      note(index, textOf(e.item) || notes.get(index) || '');
+      update('accepted');
+    }
+    if (e.type === 'response.output_text.delta' && typeof e.delta === 'string') {
+      if (notes.has(index)) {
+        note(index, notes.get(index) + e.delta);
+        return;
+      }
       delta += e.delta;
       if (delta.length > 200000) fail('Reply too long. Ask for one smaller step.');
+      const preview = previewSummary(delta.slice(0, 2200));
+      const changed = preview && preview !== lastPreview;
+      if (changed) lastPreview = preview;
+      update('writing', changed ? { preview } : undefined);
     }
     if (e?.type === 'response.incomplete') {
       if (e.response?.incomplete_details?.reason === 'max_output_tokens')
@@ -215,21 +279,21 @@ async function complete(res, progress) {
     }
     if (['error', 'response.failed'].includes(e?.type))
       fail('ChatGPT reported a failed request. Try again later or simplify the request.');
-    if (!e) return;
     if (e.type === 'response.completed') {
       if (e.response?.status !== 'completed') fail(interrupted);
-      const parts = e.response?.output?.flatMap((o) => (o.type === 'message' ? o.content || [] : [])) || [];
+      const messages = (e.response.output || []).filter((o) => o.type === 'message');
+      const parts = messages.filter((o) => o.phase !== 'commentary').flatMap((o) => o.content || []);
       if (parts.some((p) => p.type === 'refusal')) fail('ChatGPT declined this request.');
       const result =
         parts
           .filter((p) => p.type === 'output_text')
           .map((p) => p.text)
-          .join('') || delta;
+          .join('') || (messages.length ? '' : delta);
       if (!result || result.length > 200000) fail('No usable response. Try a smaller request.');
       return result;
     }
   }
-  progress('working');
+  progress(phase, lastEvent, 0);
   for await (const chunk of res.body) {
     size += chunk.length;
     if (size > 8000000) fail('Response too large. Ask for a smaller change.');
@@ -240,8 +304,8 @@ async function complete(res, progress) {
       const result = event(line);
       if (result) return result;
     }
-    // Upstream keep-alives count as activity. Never relay event contents.
-    progress(delta ? 'writing' : 'working');
+    // Keep-alives reset the idle timeout but never advance the last model update.
+    progress(phase, lastEvent, delta.length);
   }
   return event(buffer + decoder.decode()) || fail(interrupted);
 }
@@ -265,7 +329,9 @@ async function chat(s, { model, effort, instructions, input }, signal, progress)
       model,
       store: false,
       stream: true,
-      instructions: instructions + '\nReturn exactly one JSON object. Do not wrap it in Markdown.',
+      instructions:
+        instructions +
+        '\nFor a complex task or when asked to respond first, send a brief user-facing commentary message first if supported. Say what you plan to check or build in plain language. For long tasks, give short factual progress notes in separate commentary messages. Never include internal reasoning, JSON or partial edits in commentary. The final answer alone must be exactly one JSON object with summary first, then ops, and optional tests. No Markdown. If separate commentary is unavailable, start directly with the JSON summary.',
       input: input.map(({ role, content }) => ({ role, content })),
       ...(effort && { reasoning: { effort } }),
     },
@@ -378,6 +444,7 @@ export function createPlanServer(file, launch) {
       issue = 'Sign-in timed out. Try again.';
     }
     return {
+      liveUpdates: true,
       pending: !!pending,
       issue,
       profiles: data.profiles.map((x) => x.label),
@@ -486,10 +553,23 @@ export function createPlanServer(file, launch) {
           const ctl = new AbortController();
           running = { ctl, id: body.requestId };
           const stream = req.headers.accept === 'application/x-ndjson';
-          let phase = 'waiting';
-          const heartbeat = () => {
-            if (stream && !res.destroyed && !ctl.signal.aborted) res.write(JSON.stringify({ phase }) + '\n');
+          let state = { phase: 'waiting', lastEvent: 0, chars: 0 };
+          let reported = 0,
+            pendingUpdate;
+          const heartbeat = (details) => {
+            if (stream && !res.destroyed && !ctl.signal.aborted) {
+              reported = Date.now();
+              res.write(JSON.stringify({ ...state, ...details }) + '\n');
+            }
           };
+          // Coalesce partial text. Always flush the last update before switching items.
+          const flush = () => {
+            clearTimeout(pendingUpdate);
+            pendingUpdate = null;
+            if (pendingText) heartbeat(pendingText);
+            pendingText = null;
+          };
+          let pendingText = null;
           const finish = (status, data) => {
             if (res.destroyed) return;
             if (stream) return res.end(JSON.stringify(data) + '\n');
@@ -519,14 +599,20 @@ export function createPlanServer(file, launch) {
               res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
               heartbeat();
             }
-            const result = await chat(active, body, ctl.signal, (next) => {
+            const result = await chat(active, body, ctl.signal, (phase, lastEvent, chars, details) => {
               idle.refresh();
-              if (phase !== next) {
-                phase = next;
-                heartbeat();
-              }
+              if (!stream) return;
+              const changed = phase !== state.phase;
+              if (changed || (details && pendingText && details.index !== pendingText.index)) flush();
+              state = { phase, lastEvent, chars };
+              if (details) pendingText = details;
+              if (changed || Date.now() - reported >= 180) {
+                if (pendingText) flush();
+                else heartbeat();
+              } else if (details && !pendingUpdate) pendingUpdate = setTimeout(flush, 180);
             });
             ctl.signal.throwIfAborted();
+            flush();
             return finish(200, { result });
           } catch (err) {
             const reason = ctl.signal.aborted ? ctl.signal.reason : err;
@@ -542,6 +628,7 @@ export function createPlanServer(file, launch) {
             clearTimeout(idle);
             clearTimeout(limit);
             clearInterval(pulse);
+            clearTimeout(pendingUpdate);
           }
         }
         default:

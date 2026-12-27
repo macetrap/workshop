@@ -2276,10 +2276,33 @@ body.running #corners .bar:first-child {
   display: block;
   margin-top: 10px;
 }
+.chatProgress::before, .chatDraft::before {
+  display: block;
+  margin-bottom: 4px;
+  font: 700 11px/1.2 RC;
+  letter-spacing: .055em;
+  color: #586273;
+}
+.chatProgress::before { content: 'CHATGPT UPDATE'; }
+.chatDraft::before { content: 'DRAFT REPLY'; }
+.chatProgress {
+  border-left: 3px solid #efc900;
+  color: #414a58;
+}
 #chatActivity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   padding: 6px 15px;
   color: #6a5b1c;
   font-weight: 650;
+}
+#chatActivity[hidden] { display: none; }
+#chatActivity span {
+  color: #576376;
+  font: 500 13px/1.35 RC;
+  font-variant-numeric: tabular-nums;
 }
 #chatCompose {
   border-top: 1px solid #d8dce3;
