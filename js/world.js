@@ -403,11 +403,69 @@ function buildPanel() {
   }
   buildTools(r);
 }
+// Opt in by naming adjacent button elements Brush_*. No project-specific
+// drawing state: each hit fires the button's own ON BUTTON CLICK graph.
+const brushButton = (e) => e.t === 'button' && /^Brush_/i.test(e.name);
+const brushScreen = (screen) => screen.els.some(brushButton);
+function hudFrame(fixed) {
+  const w = hud.clientWidth,
+    h = hud.clientHeight;
+  const scale = Math.min(w / 1280, h / 720);
+  const width = fixed ? scale * 1280 : w,
+    height = fixed ? scale * 720 : h;
+  return {
+    scale,
+    width,
+    height,
+    x: (t) => (w - width) / 2 + t * width + 'px',
+    y: (t) => (h - height) / 2 + t * height + 'px',
+  };
+}
+let stroke;
+function paintStroke(ev) {
+  const line = stroke;
+  if (!line || line.id !== ev.pointerId || line.run !== sim || sim.paused || !sim.scene) return;
+  const dx = ev.clientX - line.x,
+    dy = ev.clientY - line.y;
+  const count = Math.min(1024, Math.max(1, Math.ceil(Math.hypot(dx, dy) / line.pitch)));
+  for (let i = 1; i <= count; i++) {
+    const hit = document.elementFromPoint(line.x + (dx * i) / count, line.y + (dy * i) / count);
+    if (!hit?.hasAttribute('data-brush') || !hud.contains(hit) || line.seen.has(hit)) continue;
+    line.seen.add(hit);
+    hit.click();
+  }
+  line.x = ev.clientX;
+  line.y = ev.clientY;
+}
+hud.addEventListener('pointerdown', (ev) => {
+  if (!sim?.scene || sim.paused || ev.button !== 0 || !ev.isPrimary || !ev.target.hasAttribute('data-brush'))
+    return;
+  ev.preventDefault();
+  const r = ev.target.getBoundingClientRect();
+  stroke = {
+    id: ev.pointerId,
+    run: sim,
+    x: ev.clientX,
+    y: ev.clientY,
+    pitch: Math.max(1, Math.min(r.width, r.height) * 0.45),
+    seen: new Set(),
+  };
+  hud.setPointerCapture(ev.pointerId);
+  paintStroke(ev);
+});
+hud.addEventListener('pointermove', paintStroke);
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  hud.addEventListener(event, (ev) => {
+    if (stroke?.id !== ev.pointerId) return;
+    if (event === 'pointerup') paintStroke(ev);
+    stroke = null;
+  });
 function paintHud() {
   hud.replaceChildren();
   const screen = map.hud?.screens?.[screenIndex];
   if (!screen) return;
-  const scale = Math.min(hud.clientWidth / 1280, hud.clientHeight / 720);
+  const frame = hudFrame(brushScreen(screen)),
+    { scale } = frame;
   for (const e of screen.els || []) {
     const el = document.createElement('div');
     el.className = 'hudEl' + (elementId === e.id ? ' chosen' : '');
@@ -416,8 +474,8 @@ function paintHud() {
       .padStart(2, '0');
     const place = () =>
       Object.assign(el.style, {
-        left: 100 * e.x + '%',
-        top: 100 * e.y + '%',
+        left: frame.x(e.x),
+        top: frame.y(e.y),
         width: e.w * scale + 'px',
         height: e.h * scale + 'px',
         transform:
@@ -457,8 +515,8 @@ function paintHud() {
         if (!moved && Math.hypot(p.clientX - x, p.clientY - y) < 3) return;
         if (!moved) remember();
         moved = true;
-        e.x = clamp(Math.round((ox + (p.clientX - x) / hud.clientWidth) * 1000) / 1000, 0, 1);
-        e.y = clamp(Math.round((oy + (p.clientY - y) / hud.clientHeight) * 1000) / 1000, 0, 1);
+        e.x = clamp(Math.round((ox + (p.clientX - x) / frame.width) * 1000) / 1000, 0, 1);
+        e.y = clamp(Math.round((oy + (p.clientY - y) / frame.height) * 1000) / 1000, 0, 1);
         place();
       };
       el.onpointerup = el.onpointercancel = () => {
@@ -475,7 +533,6 @@ function uiPanel() {
     s = screens[screenIndex],
     e = s?.els?.find((x) => x.id === elementId);
   rails('UI', upper(e?.name || 'SCREEN'));
-  paintHud();
   const left = $('#left'),
     right = $('#right');
   function makeId() {
@@ -596,6 +653,7 @@ function uiPanel() {
     uiPanel();
   };
   bar.append(add);
+  paintHud();
 }
 function gamePanel() {
   const g = map.game;
@@ -707,6 +765,10 @@ function runScene(show) {
   if (!sim || show === sim.scene) return;
   closeAll();
   sim.scene = show;
+  stroke = null;
+  const painting = show && sim.m.hud?.screens?.some((s) => s.start && brushScreen(s));
+  document.body.classList.toggle('paint-mode', !!painting);
+  $('#brushDebug').hidden = !painting;
   document.body.classList.toggle('scene-mode', show);
   $('#viewscene').classList.toggle('active', show);
   $('#viewlogic').classList.toggle('active', !show);
@@ -740,24 +802,46 @@ function paintRun(run) {
         }
       }
     }
-  paintStage();
-  const screens = run.m.hud?.screens?.filter((s) => s.start) || [],
-    key = JSON.stringify([screens, run.vars, hud.clientWidth, hud.clientHeight]);
-  if (run.hudKey === key) return;
+  const screens = run.m.hud?.screens?.filter((s) => s.start) || [];
+  const fixed = screens.some(brushScreen);
+  if (!fixed) paintStage();
+  const frame = hudFrame(fixed),
+    { scale } = frame;
+  const key = fixed
+    ? [hud.clientWidth, hud.clientHeight, ...screens.map((s) => s.id)].join(':')
+    : JSON.stringify([screens, run.vars, hud.clientWidth, hud.clientHeight]);
+  if (!fixed && run.hudKey === key) return;
+  // Keep paint targets stable during a stroke. Refresh paint cells in place,
+  // and update other HUD elements normally.
+  const reuse = fixed && run.hudKey === key;
+  if (!reuse) {
+    hud.replaceChildren();
+    run.hudNodes = new Map();
+  }
   run.hudKey = key;
-  hud.replaceChildren();
-  const scale = Math.min(hud.clientWidth / 1280, hud.clientHeight / 720);
   for (const screen of screens)
     for (const e of screen.els) {
-      if (e.shown === false || e.shown === 0 || e.t === 'game') continue;
-      const el = document.createElement(e.t === 'button' ? 'button' : 'div');
+      let el = run.hudNodes.get(e);
+      // UI properties are updated by Preview.ui; untouched paint cells can be
+      // retained even while a stroke changes variables on each pointer move.
+      if (el && brushButton(e) && !run.changedHud?.has(e) && !String(e.text || '').includes('{')) continue;
+      if (e.shown === false || e.shown === 0 || e.t === 'game') {
+        if (el) el.hidden = true;
+        continue;
+      }
+      if (!el) {
+        el = document.createElement(e.t === 'button' ? 'button' : 'div');
+        run.hudNodes.set(e, el);
+        hud.append(el);
+      }
+      el.hidden = false;
       el.className = 'hudEl';
       const alpha = Math.round(255 * clamp(1 - (e.bg_t ?? 1), 0, 1))
         .toString(16)
         .padStart(2, '0');
       Object.assign(el.style, {
-        left: 100 * e.x + '%',
-        top: 100 * e.y + '%',
+        left: frame.x(e.x),
+        top: frame.y(e.y),
         width: e.w * scale + 'px',
         height: e.h * scale + 'px',
         transform:
@@ -791,11 +875,18 @@ function paintRun(run) {
           '%)';
       }
       if (e.t === 'button') {
-        el.style.cursor = 'pointer';
-        el.onclick = () => {
+        const brush = brushButton(e);
+        if (brush) {
+          el.dataset.brush = e.name;
+          el.tabIndex = -1;
+          el.setAttribute('aria-label', e.name);
+        }
+        el.style.cursor = brush ? 'crosshair' : 'pointer';
+        el.onclick = (event) => {
+          if (brush && event.detail > 0) return;
           if (!run.paused) run.emit('ev.click', (c) => c.target?.s === screen.id && c.target?.e === e.id);
         };
       }
-      hud.append(el);
     }
+  run.changedHud?.clear();
 }

@@ -100,7 +100,11 @@ function starter() {
   link(move, add('pl.say', 660, 450, { text: 'Gate open!', style: 1 }));
   return m;
 }
-const STORE = 'rl-studio-v1';
+// An example link never replaces the user's normal recovery draft.
+const digitExample =
+  new URLSearchParams(location.search).get('example') === 'digits' ||
+  document.documentElement.hasAttribute('data-digit-example');
+const STORE = digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
 let map,
   gi = 0,
   tab = 'logic',

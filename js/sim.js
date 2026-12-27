@@ -77,6 +77,7 @@ class Preview {
     this.scene = false;
     this.tweens = new Map();
     this.dirtyScene = true;
+    this.changedHud = new Set();
     this.m.logic.forEach((g, index) => {
       const ns = new Map(g.nodes.map((n) => [n.id, n]));
       for (const n of g.nodes) {
@@ -102,7 +103,14 @@ class Preview {
     const trace = $('#trace');
     trace.append(el);
     if (trace.children.length > 180) trace.firstChild.remove();
-    trace.scrollTop = trace.scrollHeight;
+    // Batch scrolling so a large graph does not force layout after every node.
+    if (!this.scrollPending) {
+      this.scrollPending = true;
+      requestAnimationFrame(() => {
+        this.scrollPending = false;
+        if (trace.isConnected) trace.scrollTop = trace.scrollHeight;
+      });
+    }
   }
   warn(text) {
     if (!this.warnings.has(text)) {
@@ -118,7 +126,8 @@ class Preview {
     this.hideAt = this.time + 2.4;
   }
   monitor() {
-    if (this.testing || !this.active()) return;
+    if (this.testing || !this.active() || (this.scene && document.body.classList.contains('paint-mode')))
+      return;
     $('#monitor').textContent =
       Object.entries(this.vars)
         .map(([a, b]) => a + ' = ' + short(b, 50))
@@ -405,6 +414,7 @@ class Preview {
       this.warn('Pick a UI element');
       return;
     }
+    this.changedHud.add(el);
     if (t === 'ui.text') el.text = this.text(c.text, ctx);
     else if (t === 'ui.visible') el.shown = c.on;
     else if (['x', 'y', 'rot', 'w', 'h', 'alpha', 'shown', 'bar'].includes(c.prop || 'bar'))
@@ -858,6 +868,7 @@ function startRun() {
   run.oldView = { ...view };
   fitGraph();
   run.begin();
+  if (run.m.hud?.screens?.some((s) => s.start && brushScreen(s))) runScene(true);
 }
 function stopRun() {
   if (!sim) return;

@@ -28,6 +28,16 @@ Workshop stops a request after four minutes without incoming data from ChatGPT o
 
 Local and hosted versions have separate autosaves. Export your project from one and import it in the other to move a map. The public GitHub Pages editor offers a download and separate API-key mode. ChatGPT plan requests run only in the local edition.
 
+## Digit Lab
+
+[Run Digit Lab in Studio](https://macetrap.github.io/workshop/?example=digits) or choose **R → Open Digit Lab → Run**. Draw a large centered digit with a mouse, pen or finger. Choose **Read Digit**, then **Clear** for another attempt. The bars compare scores to the winning digit. They are not probabilities. Trace opens the running graph inspector. Stop returns to the editor. Use **Projects** to keep a named copy.
+
+All 784 drawing cells are HUD buttons. Studio treats a button name beginning with `Brush_` as a draggable paint target. Crossing a new cell in a stroke triggers its normal button click event. The fixed 1280 × 720 preview layout prevents gaps between cells. Drag input is a Studio feature. The RLW1 project uses button click nodes and may require individual clicks in Roblox. Its size and nested expressions have not been tested against Roblox import limits.
+
+The world graph routes Read and Clear. Fourteen pairs of rows each update a visible pixel and a pooled input shared by its 2 × 2 neighborhood. Under the graph selector, the hidden layers contain the weights as native ƒ expressions. Number variables with a minimum of zero provide ReLU. The final two graphs compute and compare the ten scores. Reading requires ink in at least four pooled cells. All inference runs in Workshop nodes. No model service or API key is used.
+
+The network has 196 inputs, hidden layers of 160 and 80 units, and ten outputs. I trained it on [MNIST](https://keras.io/api/datasets/mnist/) by Yann LeCun, Corinna Cortes and Christopher J.C. Burges, with thinned strokes, affine augmentation and supplementary generated handwriting examples. The quantized weights in the project classified 9,719 of 10,000 MNIST test digits correctly after thresholding at 90/255 and 2 × 2 max pooling. That is a benchmark, not a guarantee for mouse drawings. The MNIST data is distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The bundled example and model weights are shared under the same license. No raw dataset is bundled.
+
 ## Save and open projects
 
 Choose **Projects** (folder beside Import, also in the R menu). Give the current draft a name and select **Save project**. Workshop autosaves later edits to this named project. **Save As** starts a separate copy. The name in the library is separate from the name inside the Redliner map, so organizing a library does not change exported map data.

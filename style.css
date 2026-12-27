@@ -2943,3 +2943,9 @@ body.running #corners .bar:first-child {
 }
 @media(max-width:475px) { header .filebar button {padding:0 3px;} }
 @media(max-width:380px) { header #projects {display:none;} }
+
+body.paint-mode #runner, body.paint-mode #stage { display:none; }
+body.paint-mode #hud { inset:0; background:#10131d; touch-action:none; }
+.hudEl[data-brush] { padding:0; border:0; min-height:0; min-width:0; touch-action:none; user-select:none; }
+.hudEl[data-brush]:active { filter:none; }
+@media(max-width:530px){ body.paint-mode #brushDebug{ display:none; } }

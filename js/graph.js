@@ -334,7 +334,7 @@ function renderGraph() {
   $('#undo').disabled = !undo.length;
   $('#redo').disabled = !redo.length;
   $('#owner').textContent = upper(ownerName(g.owner));
-  $('#project').textContent = upper(map.name || 'UNTITLED');
+  projects.updateTitle();
   measure();
   drawWires();
 }

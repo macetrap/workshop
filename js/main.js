@@ -66,6 +66,7 @@ function projectMenu() {
     ],
     ['New empty graph', () => replaceMap(clone(BASE))],
     ['Open Pulse Gate demo', () => replaceMap(starter())],
+    ['Open Digit Lab', () => loadText(digitLabCode)],
     ['Import file or code', importBox],
     ['Export to Redliner', exportBox],
     ['Save project JSON', saveProject],
@@ -203,6 +204,7 @@ $('#fit').onclick = () => fitGraph();
 $('#zoom').onclick = () => zoomTo(1);
 $('#plus').onclick = () => zoomTo(view.z * 1.17);
 $('#minus').onclick = () => zoomTo(view.z / 1.17);
+$('#brushDebug').onclick = () => runScene(false);
 $('#play').onclick = () => (sim ? stopRun() : startRun());
 shade.onpointerdown = (e) => {
   if (e.target === shade) closeModal();
@@ -392,6 +394,14 @@ async function boot() {
   let stored;
   try {
     stored = JSON.parse(localStorage.getItem(STORE));
+    if (stored?.original && !stored.map && !stored.library) {
+      document.body.inert = true;
+      try {
+        stored.map = (await decode(stored.original)).m;
+      } finally {
+        document.body.inert = false;
+      }
+    }
     if (stored?.library) {
       document.body.inert = true;
       try {
@@ -412,10 +422,21 @@ async function boot() {
     projects.detach();
     stored = null;
   }
-  if (!stored) map = starter();
+  if (!stored && digitExample) {
+    document.body.inert = true;
+    try {
+      const example = await decode(digitLabCode);
+      map = example.m;
+      original = example.code;
+      sourceJSON = JSON.stringify(map);
+    } finally {
+      document.body.inert = false;
+    }
+  } else if (!stored) map = starter();
   renderAll(!stored || view.fit);
   if (projects.active()) saveNow();
   else $('#saved').textContent = stored ? 'SAVED' : '';
+  if (digitExample && map.hud?.screens?.some((s) => s.start && brushScreen(s))) startRun();
   document.fonts.ready.then(() => {
     measure();
     drawWires();

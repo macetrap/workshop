@@ -123,9 +123,17 @@ const projects = (() => {
   }
   function recover(data, link) {
     try {
-      const text = link
-        ? data.slice(0, -1) + ',"library":' + JSON.stringify({ id: link.id, version: link.version }) + '}'
-        : data;
+      // An unchanged imported map can be restored from its compressed code.
+      // Avoid storing the same large project twice in the recovery slot.
+      let text = data;
+      if (!link && data.length > 1000000 && original && sourceJSON === JSON.stringify(map)) {
+        const compact = JSON.parse(data);
+        delete compact.map;
+        text = JSON.stringify(compact);
+      }
+      if (link)
+        text =
+          data.slice(0, -1) + ',"library":' + JSON.stringify({ id: link.id, version: link.version }) + '}';
       localStorage.setItem(STORE, text);
       return true;
     } catch {
