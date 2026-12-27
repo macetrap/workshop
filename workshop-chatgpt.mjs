@@ -18,7 +18,11 @@ const fail = (msg) => {
 };
 class PlanError extends Error {}
 const signInAgain = 'Sign out and reconnect your ChatGPT account.';
-const stalled = 'The connection to OpenAI stopped. Check your internet connection and try again.';
+const stalled = 'The launcher lost contact with OpenAI. Try again later.';
+const idleMs = 4 * 60 * 1000;
+const maxChatMs = 30 * 60 * 1000;
+const interrupted =
+  'ChatGPT stopped sending data before completing the reply. No changes were made. Try a smaller step.';
 const timeout = () => AbortSignal.timeout(20000);
 const request = (url, opts = {}) =>
   fetch(url, { signal: timeout(), ...opts, redirect: 'error', cache: 'no-store' });
@@ -183,12 +187,49 @@ async function models(s) {
   if (!result.length) fail('No models were listed for this ChatGPT plan. Check your account and reconnect.');
   return result;
 }
-async function complete(res) {
+async function complete(res, progress) {
   // Never expose partial edits. Require the terminal Responses event.
   let buffer = '',
     size = 0,
     delta = '';
   const decoder = new TextDecoder();
+  function event(line) {
+    if (!line.startsWith('data:')) return;
+    const raw = line.slice(5).trim();
+    if (!raw) return;
+    if (raw === '[DONE]') fail(interrupted);
+    let e;
+    try {
+      e = JSON.parse(raw);
+    } catch {
+      fail('ChatGPT returned a damaged reply. Please try again.');
+    }
+    if (e?.type === 'response.output_text.delta' && typeof e.delta === 'string') {
+      delta += e.delta;
+      if (delta.length > 200000) fail('Reply too long. Ask for one smaller step.');
+    }
+    if (e?.type === 'response.incomplete') {
+      if (e.response?.incomplete_details?.reason === 'max_output_tokens')
+        fail('ChatGPT reached its reply limit. Ask for one smaller step.');
+      fail('ChatGPT could not finish the reply. Try a smaller request.');
+    }
+    if (['error', 'response.failed'].includes(e?.type))
+      fail('ChatGPT reported a failed request. Try again later or simplify the request.');
+    if (!e) return;
+    if (e.type === 'response.completed') {
+      if (e.response?.status !== 'completed') fail(interrupted);
+      const parts = e.response?.output?.flatMap((o) => (o.type === 'message' ? o.content || [] : [])) || [];
+      if (parts.some((p) => p.type === 'refusal')) fail('ChatGPT declined this request.');
+      const result =
+        parts
+          .filter((p) => p.type === 'output_text')
+          .map((p) => p.text)
+          .join('') || delta;
+      if (!result || result.length > 200000) fail('No usable response. Try a smaller request.');
+      return result;
+    }
+  }
+  progress('working');
   for await (const chunk of res.body) {
     size += chunk.length;
     if (size > 8000000) fail('Response too large. Ask for a smaller change.');
@@ -196,30 +237,15 @@ async function complete(res) {
     const lines = buffer.split('\n');
     buffer = lines.pop();
     for (const line of lines) {
-      if (!line.startsWith('data:')) continue;
-      const raw = line.slice(5).trim();
-      if (!raw || raw === '[DONE]') continue;
-      const e = JSON.parse(raw);
-      if (e.type === 'response.output_text.delta') delta += e.delta;
-      if (['error', 'response.failed', 'response.incomplete'].includes(e.type))
-        fail('ChatGPT could not finish. Try a smaller request.');
-      if (e.type === 'response.completed') {
-        if (e.response?.status !== 'completed') fail(stalled);
-        const parts = e.response?.output?.flatMap((o) => (o.type === 'message' ? o.content || [] : [])) || [];
-        if (parts.some((p) => p.type === 'refusal')) fail('ChatGPT declined this request.');
-        const result =
-          parts
-            .filter((p) => p.type === 'output_text')
-            .map((p) => p.text)
-            .join('') || delta;
-        if (!result || result.length > 200000) fail('No usable response. Try a smaller request.');
-        return result;
-      }
+      const result = event(line);
+      if (result) return result;
     }
+    // Upstream keep-alives count as activity. Never relay event contents.
+    progress(delta ? 'writing' : 'working');
   }
-  fail(stalled);
+  return event(buffer + decoder.decode()) || fail(interrupted);
 }
-async function chat(s, { model, effort, instructions, input }, signal) {
+async function chat(s, { model, effort, instructions, input }, signal, progress) {
   const choice = s.models.find((m) => m.id === model);
   if (
     !choice ||
@@ -245,7 +271,7 @@ async function chat(s, { model, effort, instructions, input }, signal) {
     },
     signal,
   );
-  return complete(response);
+  return complete(response, progress);
 }
 
 export function createPlanServer(file, launch) {
@@ -367,7 +393,7 @@ export function createPlanServer(file, launch) {
     const old = active;
     active = null;
     pending = null;
-    running?.abort();
+    running?.ctl.abort();
     signingOut = true;
     issue = '';
     try {
@@ -445,22 +471,77 @@ export function createPlanServer(file, launch) {
             save();
           }
           return send(200, {});
+        case '/plan/stop':
+          if (!active || body.sessionId !== active.sessionId) return send(401, {});
+          if (running && typeof body.requestId === 'string' && running.id === body.requestId)
+            running.ctl.abort();
+          return send(200, {});
         case '/plan/chat': {
           if (!active || body.sessionId !== active.sessionId)
             return send(401, {
               error: 'Your session changed. Reload this tab and check the active account.',
             });
-          if (running) return send(409, { error: 'Wait for the other response to finish.' });
-          const ctl = (running = new AbortController());
+          if (running && !running.ctl.signal.aborted)
+            return send(409, { error: 'Wait for the other response to finish.' });
+          const ctl = new AbortController();
+          running = { ctl, id: body.requestId };
+          const stream = req.headers.accept === 'application/x-ndjson';
+          let phase = 'waiting';
+          const heartbeat = () => {
+            if (stream && !res.destroyed && !ctl.signal.aborted) res.write(JSON.stringify({ phase }) + '\n');
+          };
+          const finish = (status, data) => {
+            if (res.destroyed) return;
+            if (stream) return res.end(JSON.stringify(data) + '\n');
+            return send(status, data);
+          };
           res.once('close', () => ctl.abort());
-          const timer = setTimeout(() => ctl.abort(), 175000);
+          const idle = setTimeout(
+            () =>
+              ctl.abort(
+                new PlanError(
+                  'No data from ChatGPT for 4 minutes. Try a smaller step or a lower reasoning effort.',
+                ),
+              ),
+            idleMs,
+          );
+          const limit = setTimeout(
+            () =>
+              ctl.abort(
+                new PlanError('Workshop reached its 30-minute limit. Split the request into smaller steps.'),
+              ),
+            maxChatMs,
+          );
+          // Only incoming data resets the idle timer, never our own heartbeats.
+          const pulse = stream ? setInterval(heartbeat, 10000) : null;
           try {
-            const result = await chat(active, body, ctl.signal);
-            if (!ctl.signal.aborted) return send(200, { result });
-            return send(408, { error: stalled });
+            if (stream) {
+              res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+              heartbeat();
+            }
+            const result = await chat(active, body, ctl.signal, (next) => {
+              idle.refresh();
+              if (phase !== next) {
+                phase = next;
+                heartbeat();
+              }
+            });
+            ctl.signal.throwIfAborted();
+            return finish(200, { result });
+          } catch (err) {
+            const reason = ctl.signal.aborted ? ctl.signal.reason : err;
+            const error =
+              reason instanceof PlanError
+                ? reason.message
+                : ctl.signal.aborted
+                  ? 'Request stopped.'
+                  : stalled;
+            return finish(ctl.signal.aborted ? 408 : 400, { error });
           } finally {
-            running = null;
-            clearTimeout(timer);
+            if (running?.ctl === ctl) running = null;
+            clearTimeout(idle);
+            clearTimeout(limit);
+            clearInterval(pulse);
           }
         }
         default:
