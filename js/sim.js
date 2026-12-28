@@ -868,7 +868,7 @@ function startRun() {
   run.oldView = { ...view };
   fitGraph();
   run.begin();
-  if (run.m.hud?.screens?.some((s) => s.start && brushScreen(s))) runScene(true);
+  if (hasFullHud(run.m)) runScene(true);
 }
 function stopRun() {
   if (!sim) return;

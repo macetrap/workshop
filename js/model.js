@@ -101,10 +101,12 @@ function starter() {
   return m;
 }
 // An example link never replaces the user's normal recovery draft.
+const exampleName = new URLSearchParams(location.search).get('example');
+const keyExample =
+  exampleName === 'digits-keys' || document.documentElement.hasAttribute('data-digit-keys');
 const digitExample =
-  new URLSearchParams(location.search).get('example') === 'digits' ||
-  document.documentElement.hasAttribute('data-digit-example');
-const STORE = digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
+  keyExample || exampleName === 'digits' || document.documentElement.hasAttribute('data-digit-example');
+const STORE = keyExample ? 'rl-studio-digit-keys-v1' : digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
 let map,
   gi = 0,
   tab = 'logic',

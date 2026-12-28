@@ -69,6 +69,7 @@ function projectMenu() {
     ],
     ['New empty graph', () => replaceMap(clone(BASE))],
     ['Open Pulse Gate demo', () => replaceMap(starter())],
+    ['Open Digit Lab · Roblox keys', () => loadText(digitKeysCode)],
     ['Open Digit Lab', () => loadText(digitLabCode)],
     ['Import file or code', importBox],
     ['Export to Redliner', exportBox],
@@ -288,7 +289,13 @@ window.addEventListener('keydown', (e) => {
   }
   if (sim) {
     if (!e.repeat && !e.metaKey && !e.altKey) {
-      sim.press(gameKey(e), true);
+      const key = gameKey(e);
+      // Distinct presses may share a 25 ms tick. Only real, mapped key
+      // presses get a new step budget. Scripted events retain their cap.
+      if (e.isTrusted && !sim.paused && !sim.keys.has(key) &&
+          sim.events.some(({ n }) => n.t === 'ev.key' && n.c.key === key && n.c.phase === 'press'))
+        sim.steps = 0;
+      sim.press(key, true);
       if (k === ' ') e.preventDefault();
     }
     return;
@@ -429,7 +436,7 @@ async function boot() {
   if (!stored && digitExample) {
     document.body.inert = true;
     try {
-      const example = await decode(digitLabCode);
+      const example = await decode(keyExample ? digitKeysCode : digitLabCode);
       map = example.m;
       original = example.code;
       sourceJSON = JSON.stringify(map);
@@ -441,7 +448,7 @@ async function boot() {
   renderAll(!stored || view.fit);
   if (projects.active()) saveNow();
   else $('#saved').textContent = stored ? 'SAVED' : '';
-  if (digitExample && map.hud?.screens?.some((s) => s.start && brushScreen(s))) startRun();
+  if (digitExample && hasFullHud(map)) startRun();
   document.fonts.ready.then(() => {
     measure();
     drawWires();

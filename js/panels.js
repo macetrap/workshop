@@ -1114,6 +1114,33 @@ function saveProject() {
   download(filename() + '.json', JSON.stringify(map, null, 2));
   toast('Project JSON saved');
 }
+// The recorded import stopped at layer 80. Preserve every layer and
+// leave the export available, even above the observed cutoff.
+const observedHudLimit = 80;
+function hudExportNotice(project) {
+  const screens = project.hud?.screens || [];
+  const large = screens.filter((s) => s.els.length > observedHudLimit);
+  const brush = screens.some(brushScreen);
+  const warnings = [];
+  if (large.length) {
+    const s = large[0];
+    warnings.push(
+      esc(s.name || 'Screen') + ' has ' + s.els.length + ' layers. ' +
+        (large.length > 1 ? (large.length - 1) + ' more screens also exceed ' + observedHudLimit + '. ' : '') +
+        'Redliner kept only the first ' + observedHudLimit + ' on a screen in our test. This export keeps every layer.',
+    );
+  }
+  if (brush) warnings.push('Drag painting works in Studio. Redliner may lock the mouse. Add ON KEY controls for gameplay.');
+  if (!warnings.length) return '';
+  const keyboardCopy = original === digitLabCode && brush;
+  return (
+    '<div class="notice hudLimit" role="status">' + warnings.join(' ') +
+    (keyboardCopy
+      ? '<button id="downloadKeys" class="paper">DOWNLOAD KEYBOARD EDITION</button>' +
+        '<small>Separate example with 72 layers. Your edits stay in this project.</small>'
+      : '') + '</div>'
+  );
+}
 async function exportBox() {
   if (sim) stopRun();
   const special = experimental(map),
@@ -1129,6 +1156,7 @@ async function exportBox() {
       ' graph(s) · ' +
       map.logic.reduce((a, g) => a + g.nodes.length, 0) +
       ' nodes</p>' +
+      hudExportNotice(map) +
       (issues.length
         ? '<button id="issues" class="notice">' + issues.length + ' GRAPH CHECKS  ·  REVIEW</button>'
         : '') +
@@ -1140,6 +1168,8 @@ async function exportBox() {
       '<div id="ready" class="stack" hidden><label class="micro" for="encoded">REDLINER WORKSHOP CODE</label><textarea id="encoded" rows="5" spellcheck="false" readonly></textarea><div class="row"><button id="copycode" class="paper grow">COPY CODE</button><button class="yellow grow" id="savecode">DOWNLOAD .TXT</button></div></div><div class="error"></div><button id="saveproject">SAVE PROJECT JSON</button></div>',
   );
   $('#saveproject').onclick = saveProject;
+  const keyboardCopy = $('#downloadKeys');
+  if (keyboardCopy) keyboardCopy.onclick = () => download('Digit-Lab-Roblox.txt', digitKeysCode);
   if ($('#issues'))
     $('#issues').onclick = () => {
       closeAll();

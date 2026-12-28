@@ -412,14 +412,29 @@ function buildPanel() {
 // drawing state: each hit fires the button's own ON BUTTON CLICK graph.
 const brushButton = (e) => e.t === 'button' && /^Brush_/i.test(e.name);
 const brushScreen = (screen) => screen.els.some(brushButton);
-function hudFrame(fixed) {
+// The in-game capture uses about 1,024 UI units at a desktop width of
+// 1,280. Limit this estimate to opaque full-screen menus with the game
+// HUD switched off. The browser brush layout uses its own 1,280-unit grid.
+function desktopMenu(project, screen) {
+  const panel = screen?.els?.[0];
+  return (
+    project.hud?.game_hud === 'hidden' &&
+    panel?.t === 'panel' && panel.shown !== false && panel.shown !== 0 && panel.bg_t === 0 &&
+    !panel.rot && !panel.alpha && (panel.ax ?? 0.5) === 0.5 && (panel.ay ?? 0.5) === 0.5 &&
+    panel.x === 0.5 && panel.y === 0.5 && panel.w >= 1024 && panel.h >= 576 &&
+    !brushScreen(screen)
+  );
+}
+const hasFullHud = (project) =>
+  project.hud?.screens?.some((s) => s.start && (brushScreen(s) || desktopMenu(project, s)));
+function hudFrame(fixed, desktop = false) {
   const w = hud.clientWidth,
     h = hud.clientHeight;
   const scale = Math.min(w / 1280, h / 720);
   const width = fixed ? scale * 1280 : w,
     height = fixed ? scale * 720 : h;
   return {
-    scale,
+    scale: desktop ? scale * 1.25 : scale,
     width,
     height,
     x: (t) => (w - width) / 2 + t * width + 'px',
@@ -469,7 +484,8 @@ function paintHud() {
   hud.replaceChildren();
   const screen = map.hud?.screens?.[screenIndex];
   if (!screen) return;
-  const frame = hudFrame(brushScreen(screen)),
+  const desktop = desktopMenu(map, screen);
+  const frame = hudFrame(desktop || brushScreen(screen), desktop),
     { scale } = frame;
   for (const e of screen.els || []) {
     const el = document.createElement('div');
@@ -552,6 +568,14 @@ function uiPanel() {
       '<div class="row wrap" id="types"></div><div class="grouphead">LAYERS</div><div class="list"></div>';
     StudioAssets.browse(left);
     $('#types').after($('.assetBrowse', left));
+    const count = $('.grouphead', left);
+    count.textContent = 'LAYERS · ' + s.els.length;
+    if (s.els.length > observedHudLimit) {
+      const notice = document.createElement('div');
+      notice.className = 'notice hudLimit';
+      notice.textContent = 'Redliner kept only the first ' + observedHudLimit + ' layers in an import test.';
+      count.after(notice);
+    }
     for (const tmpl of ELEMENTS) {
       const key = tmpl.piece || tmpl.t,
         b = document.createElement('button');
@@ -776,7 +800,7 @@ function runScene(show) {
   closeAll();
   sim.scene = show;
   stroke = null;
-  const painting = show && sim.m.hud?.screens?.some((s) => s.start && brushScreen(s));
+  const painting = show && hasFullHud(sim.m);
   document.body.classList.toggle('paint-mode', !!painting);
   $('#brushDebug').hidden = !painting;
   document.body.classList.toggle('scene-mode', show);
@@ -813,9 +837,10 @@ function paintRun(run) {
       }
     }
   const screens = run.m.hud?.screens?.filter((s) => s.start) || [];
-  const fixed = screens.some(brushScreen);
+  const desktop = screens.some((s) => desktopMenu(run.m, s));
+  const fixed = desktop || screens.some(brushScreen);
   if (!fixed) paintStage();
-  const frame = hudFrame(fixed),
+  const frame = hudFrame(fixed, desktop),
     { scale } = frame;
   const key = fixed
     ? [hud.clientWidth, hud.clientHeight, ...screens.map((s) => s.id)].join(':')

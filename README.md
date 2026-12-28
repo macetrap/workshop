@@ -50,13 +50,40 @@ Local and hosted versions have separate autosaves. Export your project from one 
 
 ## Digit Lab
 
-[Run Digit Lab in Studio](https://macetrap.github.io/workshop/?example=digits) or choose **R → Open Digit Lab → Run**. Draw a large centered digit with a mouse, pen or finger. Choose **Read Digit**, then **Clear** for another attempt. The bars compare scores to the winning digit. They are not probabilities. Trace opens the running graph inspector. Stop returns to the editor. Use **Projects** to keep a named copy.
+### Keyboard edition for Roblox
 
-All 784 drawing cells are HUD buttons. Studio treats a button name beginning with `Brush_` as a draggable paint target. Crossing a new cell in a stroke triggers its normal button click event. The fixed 1280 × 720 preview layout prevents gaps between cells. Drag input is a Studio feature. The RLW1 project uses button click nodes and may require individual clicks in Roblox. Its size and nested expressions have not been tested against Roblox import limits.
+[Open the keyboard edition in Studio](https://macetrap.github.io/workshop/?example=digits-keys) or open **R → Open Digit Lab · Roblox keys → Run**. To try it in Redliner, open [Digit-Lab-Roblox.txt](https://macetrap.github.io/workshop/Digit-Lab-Roblox.txt), copy the complete `RLW1:` line, import it into an empty Workshop map and choose Play. No mouse unlock is needed for the controls.
 
-The world graph routes Read and Clear. Fourteen pairs of rows each update a visible pixel and a pooled input shared by its 2 × 2 neighborhood. Under the graph selector, the hidden layers contain the weights as native ƒ expressions. Number variables with a minimum of zero provide ReLU. The final two graphs compute and compare the ten scores. Reading requires ink in at least four pooled cells. All inference runs in Workshop nodes. No model service or API key is used.
+1. Press **Y** to replace the pad with a sample and run the network. Look for a **7**. The sample uses the same network as your drawing.
+2. Press **L** to clear. Press **J** once, hold **G** to draw a long vertical line, then release it near the bottom.
+3. Press **K** to read the line. Expect a **1**. Press **L** to start again.
 
-The network has 196 inputs, hidden layers of 160 and 80 units, and ten outputs. I trained it on [MNIST](https://keras.io/api/datasets/mnist/) by Yann LeCun, Corinna Cortes and Christopher J.C. Burges, with thinned strokes, affine augmentation and supplementary generated handwriting examples. The quantized weights in the project classified 9,719 of 10,000 MNIST test digits correctly after thresholding at 90/255 and 2 × 2 max pooling. That is a benchmark, not a guarantee for mouse drawings. The MNIST data is distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The bundled example and model weights are shared under the same license. No raw dataset is bundled.
+| Key | Action |
+| --- | --- |
+| T / F / G / H | Move up / left / down / right. Tap to step or hold to repeat. |
+| J | Toggle the pen. Press once to mark the current cell. Press again to move without drawing. |
+| U | Toggle the eraser. |
+| K | Read the drawing and lift the pen. |
+| L | Clear the drawing and return the cursor to its starting position. |
+| Y | Replace the drawing with a sample and classify it. |
+
+Make one large, centered digit. The pad has 28 × 28 positions, and the 28 visible rows are text elements. The current row has a crosshair on empty paper or a diamond over ink. The controls are also buttons for players who can tap or click them. The bars show relative scores. They are not probabilities.
+
+One Redliner import retained exactly the first 80 HUD layers on a screen. The keyboard edition uses 72 total. Studio shows a warning above 80 and preserves all layers on export. Workshop mouse capture and drag input differ from the browser. The keyboard edition uses ordinary ON KEY events, IF HOLDING KEY, text updates, numeric variables and messages. It does not change the Roblox cursor. Actual Redliner keyboard input, font spacing and execution limits still need in-game verification.
+
+### How the keyboard network runs
+
+Each row is stored as two 14-bit numbers. Read processes 14 × 2 strips, max-pooling each 2 × 2 block into one of 196 inputs. A smaller student network learned from the original model and labeled examples. It has 24 hidden units and 10 outputs. It uses integer weights, explicit rectification and expressions with at most four arithmetic levels. Each read reuses temporary registers while the pen is idle. The entire program uses 100 variables. All inference runs in the Workshop graph without any API or external assets.
+
+### Browser drawing edition
+
+[Run the original mouse and touch version](https://macetrap.github.io/workshop/?example=digits) or choose **R → Open Digit Lab → Run**. Draw with a mouse, pen or finger. Select **Read Digit**, then **Clear**. Trace opens the graph inspector. Stop returns to the editor. Use Projects to keep a named copy.
+
+The original uses 784 HUD buttons and 39 other layers. A button named with the `Brush_` prefix fires its ordinary click event when a stroke crosses it in Studio. Redliner cut this project off after the first 41 drawing buttons in the recorded test. For Roblox use the separate keyboard edition. Export offers the unmodified keyboard example alongside the original project. It will not convert edits from one edition into the other.
+
+### Model data and testing
+
+Both models use [MNIST](https://keras.io/api/datasets/mnist/) by Yann LeCun, Corinna Cortes and Christopher J.C. Burges, with thinned strokes, affine augmentation and generated handwriting examples. On 10,000 held-out MNIST test images, thresholded at 90/255 and pooled over 2 × 2 cells, the compact model got 9,424 right. The original model with 160 and 80 hidden units got 9,719 right. Results on individual drawings vary. The dataset, example and weights are shared under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). No raw test images are bundled.
 
 ## Save and open projects
 
@@ -187,7 +214,7 @@ The browser keeps one local draft when storage is available. Clearing site data,
 - The codec reads standard Base64 after `RLW1:` and Zstandard-compressed UTF-8 JSON. Unmodified imports with the observed frame flags reuse the original code. New output uses level 3 with a stored content size and no checksum. The encoder decompresses and checks the JSON before offering it. The editor limits input and decoded data to 32 MiB and individual graphs to 6,000 nodes and 24,000 wires.
 - The simulator supports one local player, event injection, timers, variables, branches, loops, functions, messages, basic HUD changes and animated block moves. Use **Trigger** to test events that normally originate in the game. Loop limits and polling protect the browser. **Trace only** actions are recorded without applying an engine effect. Combat, physics, NPC AI, audio, real multiplayer and persistent storage need Workshop. The Scene view approximates geometry and uses placeholders for unavailable assets.
 - The default **ƒ** editor saves Workshop values directly in RLW1. Studio preview options and older Studio expressions still require project JSON to preserve their formulas. The simulator approximates single-player behavior and reports unavailable data.
-- Some dropdown values, variable limits and port names are inferred from the UI. The graph checker can flag common issues but cannot verify every Workshop constraint. Import in Redliner itself has not been tested on newly generated codes.
+- Some dropdown values, variable limits and port names are inferred from the UI. The graph checker can flag common issues but cannot verify every Workshop constraint. The original Digit Lab import ran in Redliner with a partial HUD. The revised keyboard edition still needs an in-game test.
 
 ## Source
 
@@ -196,3 +223,5 @@ The entry point is `index.html`. The editable scripts in `js/` cover the node ca
 In a source checkout, run `node --test tests/assets.test.mjs` to check ID handling, static mesh parsing and access controls on the local launcher without a Roblox account.
 
 This is an independent editor with a video-referenced interface. It is not affiliated with the developers of Redliner or Roblox.
+
+Run `node --test tests/digit-keys.test.mjs` on Node 22.15+ with Zstandard support to check the downloaded keyboard project and run its controls and neural network in the simulator.

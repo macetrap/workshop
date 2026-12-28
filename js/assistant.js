@@ -272,6 +272,7 @@ const assistant = (() => {
       'One addPart with count:5 creates all five steps. NEVER repeat that operation. Example: {"op":"addPart","type":"part","name":"Step","size":[6,2,4],"position":[5,402,28],"count":5,"step":[0,2,-4]}.',
       'Example only: ' + JSON.stringify(api.sample),
       'Catalog: ' + JSON.stringify(catalog(compact)),
+      'A test in Redliner kept the first 80 elements on a HUD screen. Keep screens small. Mouse capture can prevent UI interaction during play. Add ev.key controls for essential actions, including a keyboard way to navigate menus. Studio drag painting is preview-only.',
       'Never invent continuous mouse coordinates, scripts or unsupported game behavior. Inspect existing graph owners and use supported Workshop operations instead. For game configuration use only documented or existing fields. Full-project context uses native field names (logic, rows, hud, logic_vars).',
       'Before answering: no repeated operations. No placeholder refs. No extra keys. All ops with count already create the entire requested series. Return a JSON object.',
     ].join('\n');

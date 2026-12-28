@@ -1179,6 +1179,19 @@ body.running #corners .bar:first-child {
   touch-action: none;
   overflow: hidden;
 }
+.notice.hudLimit {
+  display: grid;
+  gap: 7px;
+  line-height: 1.36;
+  overflow-wrap: anywhere;
+}
+.rail .notice.hudLimit {
+  margin: 5px 0 10px;
+  font-size: 13px;
+}
+.notice.hudLimit button {
+  justify-self: start;
+}
 .hudEl.chosen {
   outline: 2px solid var(--yellow);
   outline-offset: 3px;
@@ -2946,7 +2959,9 @@ body.running #corners .bar:first-child {
 
 body.paint-mode #runner, body.paint-mode #stage { display:none; }
 body.paint-mode #hud { inset:0; background:#10131d; touch-action:none; }
-.hudEl[data-brush] { padding:0; border:0; min-height:0; min-width:0; touch-action:none; user-select:none; }
+/* Respect the exact HUD rectangle, even below the toolbar's button size. */
+#hud button.hudEl { padding:0; border:0; min-height:0; min-width:0; user-select:none; }
+.hudEl[data-brush] { touch-action:none; }
 .hudEl[data-brush]:active { filter:none; }
 @media(max-width:530px){ body.paint-mode #brushDebug{ display:none; } }
 
