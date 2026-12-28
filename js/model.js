@@ -102,11 +102,14 @@ function starter() {
 }
 // An example link never replaces the user's normal recovery draft.
 const exampleName = new URLSearchParams(location.search).get('example');
+// Keep prior example drafts accessible at their original URL.
+const keyEdition2 = exampleName === 'digits-keys-2' || document.documentElement.hasAttribute('data-digit-keys');
 const keyExample =
-  exampleName === 'digits-keys' || document.documentElement.hasAttribute('data-digit-keys');
+  exampleName === 'digits-keys' || keyEdition2;
 const digitExample =
   keyExample || exampleName === 'digits' || document.documentElement.hasAttribute('data-digit-example');
-const STORE = keyExample ? 'rl-studio-digit-keys-v1' : digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
+const STORE = keyEdition2 ? 'rl-studio-digit-keys-v2'
+  : keyExample ? 'rl-studio-digit-keys-v1' : digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
 let map,
   gi = 0,
   tab = 'logic',
@@ -370,8 +373,18 @@ async function encode(m) {
   const raw = new TextEncoder().encode(json);
   if (raw.length > MAX) throw Error('Project exceeds 32 MB.');
   await Codec.ready;
-  const b = Codec.compress(raw, 3),
-    info = frameInfo(b);
+  // Keep large maps on the fast path. For typical Workshop maps compare
+  // a denser frame too, so editing an imported code costs less space.
+  let b = Codec.compress(raw, 3);
+  if (raw.length <= 1024 * 1024 && b.length > 8192) {
+    try {
+      const dense = Codec.compress(raw, 12);
+      if (dense.length < b.length) b = dense;
+    } catch {
+      // Extra compression is optional. Verify the fast frame below.
+    }
+  }
+  const info = frameInfo(b);
   if (info.size !== raw.length || info.checksum || new TextDecoder().decode(Codec.decompress(b)) !== json)
     throw Error('RLW1 verification failed.');
   let s = '';
@@ -388,6 +401,18 @@ function download(name, data) {
 }
 function filename() {
   return (String(map.name || 'Redliner').replace(/[^a-zA-Z0-9_-]+/g, '_') || 'map').slice(0, 75);
+}
+// In one in-game import the last surviving node was #1500 in file order.
+// Report the first at risk without dropping nodes or changing simulator checks.
+const observedNodeLimit = 1500;
+function nodeOverflow(m) {
+  let remaining = observedNodeLimit;
+  for (const [i, g] of m.logic.entries()) {
+    if (g.nodes.length > remaining)
+      return { i, id: g.nodes[remaining].id, text: 'First node beyond the observed 1,500-node import limit' };
+    remaining -= g.nodes.length;
+  }
+  return null;
 }
 function checks(m) {
   const out = [],

@@ -329,7 +329,11 @@ function renderGraph() {
     extra.get(w.a).add(w.p);
   }
   nodes.innerHTML = g.nodes.map((n) => nodeHTML(n, extra.get(n.id))).join('');
-  $('#counts').textContent = g.nodes.length + ' NODES  ·  ' + g.wires.length + ' WIRES';
+  const counts = $('#counts');
+  const overflow = nodeOverflow(map);
+  counts.textContent = g.nodes.length + ' NODES  ·  ' + g.wires.length + ' WIRES' +
+    (overflow ? '  ·  ⚠ OVER 1,500 TOTAL' : '');
+  counts.title = overflow ? 'Find the first node Redliner may drop on import' : 'Find nodes and check graph';
   $('#empty').hidden = !!g.nodes.length;
   $('#undo').disabled = !undo.length;
   $('#redo').disabled = !redo.length;

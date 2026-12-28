@@ -441,8 +441,14 @@ function docs(initial = 'guide', pos, link) {
   page(initial);
   $('.chosen', nav)?.scrollIntoView({ block: 'nearest' });
 }
+function reviewChecks(project) {
+  const issues = checks(project);
+  const overflow = nodeOverflow(project);
+  if (overflow) issues.unshift(overflow);
+  return issues;
+}
 function findNodes() {
-  const issues = checks(map);
+  const issues = reviewChecks(map);
   const items = [
     ...issues.map((a) => ['CHECKS', a.text + ' · #' + a.id, '', a.i, a.id]),
     ...map.logic.flatMap((g, i) =>
@@ -456,7 +462,7 @@ function findNodes() {
     ),
   ];
   side(
-    'FIND  /  ' + issues.length + ' CHECKS',
+      'FIND  /  ' + issues.length + (issues.length === 1 ? ' CHECK' : ' CHECKS'),
     searchHTML('Name, ID or setting'),
     '<button id="spaceGraph">SPACE OUT</button>',
   );
@@ -1122,6 +1128,17 @@ function hudExportNotice(project) {
   const large = screens.filter((s) => s.els.length > observedHudLimit);
   const brush = screens.some(brushScreen);
   const warnings = [];
+  const overflow = nodeOverflow(project);
+  if (overflow) {
+    const count = project.logic.reduce((n, g) => n + g.nodes.length, 0);
+    const at = project.logic[overflow.i];
+    const name = esc(ownerName(at.owner, project));
+    warnings.push(
+      'In one import, Redliner stopped at 1,500 nodes across all graphs. This project has ' +
+      count.toLocaleString('en-US') + '. It may lose nodes starting at ' + name + ' #' + overflow.id +
+      '. Choose Review to locate it. Studio keeps every node.',
+    );
+  }
   if (large.length) {
     const s = large[0];
     warnings.push(
@@ -1132,19 +1149,20 @@ function hudExportNotice(project) {
   }
   if (brush) warnings.push('Drag painting works in Studio. Redliner may lock the mouse. Add ON KEY controls for gameplay.');
   if (!warnings.length) return '';
-  const keyboardCopy = original === digitLabCode && brush;
+  const keyboardCopy = (original === digitLabCode && brush) ||
+    (overflow && project.name === 'Digit Lab Keys' && screens.some((s) => s.els.some((e) => e.name === 'Try sample')));
   return (
     '<div class="notice hudLimit" role="status">' + warnings.join(' ') +
     (keyboardCopy
-      ? '<button id="downloadKeys" class="paper">DOWNLOAD KEYBOARD EDITION</button>' +
-        '<small>Separate example with 72 layers. Your edits stay in this project.</small>'
+      ? '<button id="downloadKeys" class="paper">DOWNLOAD DIGIT LAB 2</button>' +
+        '<small>Digit Lab 2 uses 72 layers and fewer than 1,500 nodes. Your edits stay in this project.</small>'
       : '') + '</div>'
   );
 }
 async function exportBox() {
   if (sim) stopRun();
   const special = experimental(map),
-    issues = checks(map);
+    issues = reviewChecks(map);
   modal(
     'EXPORT PROJECT',
     '<div class="stack"><p>' +
@@ -1153,12 +1171,13 @@ async function exportBox() {
       map.rows.length +
       ' objects · ' +
       map.logic.length +
-      ' graph(s) · ' +
+      (map.logic.length === 1 ? ' graph · ' : ' graphs · ') +
       map.logic.reduce((a, g) => a + g.nodes.length, 0) +
       ' nodes</p>' +
       hudExportNotice(map) +
       (issues.length
-        ? '<button id="issues" class="notice">' + issues.length + ' GRAPH CHECKS  ·  REVIEW</button>'
+        ? '<button id="issues" class="notice">' + issues.length +
+          (issues.length === 1 ? ' GRAPH CHECK' : ' GRAPH CHECKS') + '  ·  REVIEW</button>'
         : '') +
       (special.length
         ? '<div class="notice">' +

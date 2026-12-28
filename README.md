@@ -50,13 +50,15 @@ Local and hosted versions have separate autosaves. Export your project from one 
 
 ## Digit Lab
 
-### Keyboard edition for Roblox
+### Digit Lab 2 for Roblox
 
-[Open the keyboard edition in Studio](https://macetrap.github.io/workshop/?example=digits-keys) or open **R → Open Digit Lab · Roblox keys → Run**. To try it in Redliner, open [Digit-Lab-Roblox.txt](https://macetrap.github.io/workshop/Digit-Lab-Roblox.txt), copy the complete `RLW1:` line, import it into an empty Workshop map and choose Play. No mouse unlock is needed for the controls.
+[Open the keyboard edition in Studio](https://macetrap.github.io/workshop/?example=digits-keys-2) or choose **R → Open Digit Lab · Roblox keys → Run**. Your normal draft and the previous example draft stay separate.
 
-1. Press **Y** to replace the pad with a sample and run the network. Look for a **7**. The sample uses the same network as your drawing.
-2. Press **L** to clear. Press **J** once, hold **G** to draw a long vertical line, then release it near the bottom.
-3. Press **K** to read the line. Expect a **1**. Press **L** to start again.
+For Redliner, open [Digit-Lab-2.txt](https://macetrap.github.io/workshop/Digit-Lab-2.txt), copy the whole `RLW1:` line, and import it into an empty test map. Keep your original code until you have successfully re-exported the map in Redliner.
+
+1. Choose **Play**. Look for **DIGIT LAB 2** and press **Y**. A sample 7 should appear. The network reads it the same way it reads your own drawing.
+2. Press **L** to clear. Press **J** once, hold **G** until the cursor reaches the bottom, then release it and press **K**. Expect a 1.
+3. Return to **Build** and try **Export**. If a read stalls, the status under the prediction shows where it stopped. **L** cancels a read and resets the pad.
 
 | Key | Action |
 | --- | --- |
@@ -64,16 +66,22 @@ Local and hosted versions have separate autosaves. Export your project from one 
 | J | Toggle the pen. Press once to mark the current cell. Press again to move without drawing. |
 | U | Toggle the eraser. |
 | K | Read the drawing and lift the pen. |
-| L | Clear the drawing and return the cursor to its starting position. |
+| L | Clear the pad. |
 | Y | Replace the drawing with a sample and classify it. |
 
-Make one large, centered digit. The pad has 28 × 28 positions, and the 28 visible rows are text elements. The current row has a crosshair on empty paper or a diamond over ink. The controls are also buttons for players who can tap or click them. The bars show relative scores. They are not probabilities.
+Draw one large, centered digit. The cursor is a plus on an empty cell and an X over ink. The controls also accept taps or clicks where available. The bars show scores relative to the top prediction.
 
-One Redliner import retained exactly the first 80 HUD layers on a screen. The keyboard edition uses 72 total. Studio shows a warning above 80 and preserves all layers on export. Workshop mouse capture and drag input differ from the browser. The keyboard edition uses ordinary ON KEY events, IF HOLDING KEY, text updates, numeric variables and messages. It does not change the Roblox cursor. Actual Redliner keyboard input, font spacing and execution limits still need in-game verification.
+### Import and export checks
+
+Two observed Redliner imports lost data. The first kept 80 HUD layers on one screen. The first keyboard project lost logic after node 1,500 across all graphs, partway through **Input 7 to 9**. Its game export also failed with “Couldn't pack this map.” The exact packing constraint is unknown.
+
+Studio warns above those observed counts and keeps the whole project. In **Export → Review**, select the first warning to locate the first node at risk. An older Digit Lab export offers a separate **Download Digit Lab 2** button. This downloads the new example without transferring your edits. For edited maps up to 1 MiB, Studio also tries denser compression when the first compressed frame exceeds 8 KiB. It verifies the result before export.
 
 ### How the keyboard network runs
 
-Each row is stored as two 14-bit numbers. Read processes 14 × 2 strips, max-pooling each 2 × 2 block into one of 196 inputs. A smaller student network learned from the original model and labeled examples. It has 24 hidden units and 10 outputs. It uses integer weights, explicit rectification and expressions with at most four arithmetic levels. Each read reuses temporary registers while the pen is idle. The entire program uses 100 variables. All inference runs in the Workshop graph without any API or external assets.
+Digit Lab 2 uses 1,177 nodes in nine graphs, 72 HUD elements, and 99 variables. Two 14-bit numbers hold each of the 28 rows. The display composes short groups of seven cells instead of appending text to itself. Two graphs process the upper and lower halves of the pad. They pool each 2 × 2 square into one of 196 inputs. A sparse network with 18 hidden units and 10 outputs uses integer weights and at most three levels of arithmetic. Recognition runs entirely in Workshop nodes.
+
+The new code passed Studio import, editing, export and re-import tests. In-game text rendering, inference and repacking still need confirmation in Redliner.
 
 ### Browser drawing edition
 
@@ -83,7 +91,7 @@ The original uses 784 HUD buttons and 39 other layers. A button named with the `
 
 ### Model data and testing
 
-Both models use [MNIST](https://keras.io/api/datasets/mnist/) by Yann LeCun, Corinna Cortes and Christopher J.C. Burges, with thinned strokes, affine augmentation and generated handwriting examples. On 10,000 held-out MNIST test images, thresholded at 90/255 and pooled over 2 × 2 cells, the compact model got 9,424 right. The original model with 160 and 80 hidden units got 9,719 right. Results on individual drawings vary. The dataset, example and weights are shared under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). No raw test images are bundled.
+Both models use [MNIST](https://keras.io/api/datasets/mnist/) by Yann LeCun, Corinna Cortes and Christopher J.C. Burges, with thinned strokes, affine augmentation and generated handwriting examples. On 10,000 held-out MNIST test images, thresholded at 90/255 and pooled over 2 × 2 cells, Digit Lab 2 got 9,092 right. Its training included generated keyboard strokes, and example drawings were used to check model selection. The original model with 160 and 80 hidden units got 9,719 right. Results on individual drawings vary. The dataset, example and weights are shared under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). No raw test images are bundled.
 
 ## Save and open projects
 
@@ -214,7 +222,7 @@ The browser keeps one local draft when storage is available. Clearing site data,
 - The codec reads standard Base64 after `RLW1:` and Zstandard-compressed UTF-8 JSON. Unmodified imports with the observed frame flags reuse the original code. New output uses level 3 with a stored content size and no checksum. The encoder decompresses and checks the JSON before offering it. The editor limits input and decoded data to 32 MiB and individual graphs to 6,000 nodes and 24,000 wires.
 - The simulator supports one local player, event injection, timers, variables, branches, loops, functions, messages, basic HUD changes and animated block moves. Use **Trigger** to test events that normally originate in the game. Loop limits and polling protect the browser. **Trace only** actions are recorded without applying an engine effect. Combat, physics, NPC AI, audio, real multiplayer and persistent storage need Workshop. The Scene view approximates geometry and uses placeholders for unavailable assets.
 - The default **ƒ** editor saves Workshop values directly in RLW1. Studio preview options and older Studio expressions still require project JSON to preserve their formulas. The simulator approximates single-player behavior and reports unavailable data.
-- Some dropdown values, variable limits and port names are inferred from the UI. The graph checker can flag common issues but cannot verify every Workshop constraint. The original Digit Lab import ran in Redliner with a partial HUD. The revised keyboard edition still needs an in-game test.
+- Some dropdown values, variable limits and port names are inferred from the UI. The graph checker can flag common issues but cannot verify every Workshop constraint. The original drawing and keyboard projects both encountered import limits in Redliner. Digit Lab 2 still needs an in-game test.
 
 ## Source
 
