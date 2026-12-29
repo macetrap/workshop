@@ -441,8 +441,24 @@ function docs(initial = 'guide', pos, link) {
   page(initial);
   $('.chosen', nav)?.scrollIntoView({ block: 'nearest' });
 }
+// In a recorded import, SET TEXT kept only 20 of 28 three-byte glyphs.
+// The initial HUD and text assembled from short variables displayed all 28.
+// Warn about the stored node setting only. Never trim a user's project.
+function firstLongUiText(project) {
+  for (const [i, graph] of project.logic.entries()) {
+    for (const n of graph.nodes) {
+      if (n.t !== 'ui.text' || typeof n.c?.text !== 'string' || n.c.text.length <= 20) continue;
+      const bytes = new TextEncoder().encode(n.c.text).length;
+      if (bytes > 60)
+        return { i, id: n.id, bytes, text: 'SET TEXT may be shortened in Redliner (' + bytes + ' UTF-8 bytes)' };
+    }
+  }
+  return null;
+}
 function reviewChecks(project) {
   const issues = checks(project);
+  const longText = firstLongUiText(project);
+  if (longText) issues.unshift(longText);
   const overflow = nodeOverflow(project);
   if (overflow) issues.unshift(overflow);
   return issues;
@@ -1129,6 +1145,7 @@ function hudExportNotice(project) {
   const brush = screens.some(brushScreen);
   const warnings = [];
   const overflow = nodeOverflow(project);
+  const longText = firstLongUiText(project);
   if (overflow) {
     const count = project.logic.reduce((n, g) => n + g.nodes.length, 0);
     const at = project.logic[overflow.i];
@@ -1137,6 +1154,13 @@ function hudExportNotice(project) {
       'In one import, Redliner stopped at 1,500 nodes across all graphs. This project has ' +
       count.toLocaleString('en-US') + '. It may lose nodes starting at ' + name + ' #' + overflow.id +
       '. Choose Review to locate it. Studio keeps every node.',
+    );
+  }
+  if (longText) {
+    warnings.push(
+      'Redliner shortened a SET TEXT value to 60 bytes in one test. ' +
+      esc(ownerName(project.logic[longText.i].owner, project)) + ' #' + longText.id + ' uses ' + longText.bytes +
+      ' bytes. Choose Review to find it. Try composing the label from short text variables.',
     );
   }
   if (large.length) {
@@ -1150,12 +1174,13 @@ function hudExportNotice(project) {
   if (brush) warnings.push('Drag painting works in Studio. Redliner may lock the mouse. Add ON KEY controls for gameplay.');
   if (!warnings.length) return '';
   const keyboardCopy = (original === digitLabCode && brush) ||
-    (overflow && project.name === 'Digit Lab Keys' && screens.some((s) => s.els.some((e) => e.name === 'Try sample')));
+    ((overflow || longText) && project.name === 'Digit Lab Keys' &&
+      screens.some((s) => s.els.some((e) => e.name === 'Try sample')));
   return (
     '<div class="notice hudLimit" role="status">' + warnings.join(' ') +
     (keyboardCopy
-      ? '<button id="downloadKeys" class="paper">DOWNLOAD DIGIT LAB 2</button>' +
-        '<small>Digit Lab 2 uses 72 layers and fewer than 1,500 nodes. Your edits stay in this project.</small>'
+      ? '<button id="downloadKeys" class="paper">DOWNLOAD DIGIT LAB 3</button>' +
+        '<small>Get a separate copy with the revised drawing pad. Your edits stay in this project.</small>'
       : '') + '</div>'
   );
 }

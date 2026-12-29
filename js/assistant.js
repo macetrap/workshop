@@ -273,6 +273,7 @@ const assistant = (() => {
       'Example only: ' + JSON.stringify(api.sample),
       'Catalog: ' + JSON.stringify(catalog(compact)),
       'Observed Redliner imports kept 80 elements on a HUD screen and 1,500 logic nodes total across graphs. Keep projects within those counts. Reuse functions for repeated work. Mouse capture can prevent UI interaction during play. Add ev.key controls for essential actions, including a keyboard way to navigate menus. Studio drag painting is preview-only.',
+      'In a Redliner test, a long ui.text string displayed only the first 60 UTF-8 bytes. Prefer short ui.text templates with {variable} substitutions. For text grids, use matching glyph widths such as ○ and ● in RobotoCondensed.',
       'Never invent continuous mouse coordinates, scripts or unsupported game behavior. Inspect existing graph owners and use supported Workshop operations instead. For game configuration use only documented or existing fields. Full-project context uses native field names (logic, rows, hud, logic_vars).',
       'Before answering: no repeated operations. No placeholder refs. No extra keys. All ops with count already create the entire requested series. Return a JSON object.',
     ].join('\n');

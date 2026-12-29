@@ -103,12 +103,14 @@ function starter() {
 // An example link never replaces the user's normal recovery draft.
 const exampleName = new URLSearchParams(location.search).get('example');
 // Keep prior example drafts accessible at their original URL.
-const keyEdition2 = exampleName === 'digits-keys-2' || document.documentElement.hasAttribute('data-digit-keys');
+const keyEdition3 = exampleName === 'digits-keys-3' || document.documentElement.hasAttribute('data-digit-keys');
+const keyEdition2 = exampleName === 'digits-keys-2';
 const keyExample =
-  exampleName === 'digits-keys' || keyEdition2;
+  exampleName === 'digits-keys' || keyEdition2 || keyEdition3;
 const digitExample =
   keyExample || exampleName === 'digits' || document.documentElement.hasAttribute('data-digit-example');
-const STORE = keyEdition2 ? 'rl-studio-digit-keys-v2'
+const STORE = keyEdition3 ? 'rl-studio-digit-keys-v3'
+  : keyEdition2 ? 'rl-studio-digit-keys-v2'
   : keyExample ? 'rl-studio-digit-keys-v1' : digitExample ? 'rl-studio-digit-example-v1' : 'rl-studio-v1';
 let map,
   gi = 0,
